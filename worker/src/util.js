@@ -73,16 +73,29 @@ export function firstName(name, email) {
   return '';
 }
 
+// Personal email providers, matched on the first part of the domain, so hotmail.co.uk,
+// yahoo.fr and proton.me all count.
+const PERSONAL_MAIL = new Set([
+  'gmail', 'googlemail', 'outlook', 'hotmail', 'live', 'icloud', 'me', 'yahoo', 'aol', 'proton', 'protonmail', 'btinternet',
+]);
+
+export function isPersonalEmail(email) {
+  const domain = (email.split('@')[1] || '').toLowerCase();
+  return FREE_MAIL.has(domain) || PERSONAL_MAIL.has(domain.split('.')[0]);
+}
+
+// The Notion client name. With no company and a personal address, the client is
+// "[First name or email] (personal email)" rather than a bare person's name.
 export function companyFor(lead) {
   if (lead.company) return lead.company;
-  const domain = lead.email.split('@')[1];
-  if (domain && !FREE_MAIL.has(domain)) return domain;
-  return lead.name || lead.email;
+  const domain = (lead.email.split('@')[1] || '').toLowerCase();
+  if (domain && !isPersonalEmail(lead.email)) return domain;
+  return `${firstName(lead.name, lead.email) || lead.email} (personal email)`;
 }
 
 export function domainUrl(email) {
   const domain = email.split('@')[1];
-  return domain && !FREE_MAIL.has(domain) ? `https://${domain}` : null;
+  return domain && !isPersonalEmail(email) ? `https://${domain}` : null;
 }
 
 // England and Wales bank holidays, used for "2 working days".

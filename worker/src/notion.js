@@ -70,8 +70,29 @@ const SOURCES = {
   booking: { deal: 'Call booking', stage: 'Discovery', followUp: false, update: 'Call booked' },
 };
 
+// The client's open deal (Lead or Discovery), if it has one.
+export function findOpenDeal(env, clientId) {
+  return queryOne(env, env.NOTION_DEALS_DS, {
+    and: [
+      { property: 'Client', relation: { contains: clientId } },
+      { or: [
+        { property: 'Stage', select: { equals: 'Lead' } },
+        { property: 'Stage', select: { equals: 'Discovery' } },
+      ] },
+    ],
+  });
+}
+
+function anotherHeading(lead) {
+  if (lead.source === 'scorecard') return `Another scorecard from ${lead.email}: ${lead.score}/24, ${lead.band}`;
+  if (lead.source === 'booking') return `Another call booked by ${lead.email}`;
+  return `Another enquiry from ${lead.email}`;
+}
+
 // Log a lead. A new email gets a Contact, a Client (if new) and a Deal.
 // A known email gets an Update on its client instead, so nothing is duplicated.
+// A new email at a client that already has an open deal (Lead or Discovery) gets a
+// Contact and an Update, but no second deal: one open deal per client.
 export async function logLead(env, lead, today) {
   const src = SOURCES[lead.source];
   const note = lead.note;
@@ -106,6 +127,16 @@ export async function logLead(env, lead, today) {
     Notes: text(note),
     Client: rel(clientId),
   });
+  const openDeal = await findOpenDeal(env, clientId);
+  if (openDeal) {
+    await addUpdate(env, {
+      clientId, contactId: contact.id, date: today,
+      heading: anotherHeading(lead),
+      type: lead.source === 'booking' ? 'Meeting' : 'Note',
+      summary: note,
+    });
+    return { isNew: true, clientId, contactId: contact.id, dealId: null, openDealId: openDeal.id };
+  }
   const dealProps = {
     Deal: title(`${company}: inbound`),
     Stage: { select: { name: src.stage } },

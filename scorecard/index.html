@@ -397,6 +397,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   mailme.addEventListener('submit', function(e){
     e.preventDefault();
     var st = $('mailme-status'), btn = $('mailme-btn'), f = mailme.elements, r = summary();
+    if (btn.disabled) return; // a send is already in progress
     st.className = 'status';
     if (r.done !== 12){ st.className = 'status err'; st.textContent = 'Answer all twelve questions first.'; return; }
     if (!f.email.value || !f.email.checkValidity()){ st.className = 'status err'; st.textContent = 'Please enter a valid email address.'; f.email.focus(); return; }
