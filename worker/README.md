@@ -41,30 +41,17 @@ The data source IDs are already in `wrangler.toml`.
 ### 2. Zoho self-client (EU data centre)
 
 1. Go to **api-console.zoho.eu** → Add Client → **Self Client**. Copy the Client ID and Client Secret.
-2. In the Generate Code tab, enter this scope, set the duration to 10 minutes, and generate:
+2. Save them as Worker secrets `ZOHO_CLIENT_ID` and `ZOHO_CLIENT_SECRET` (dashboard: Settings → Variables and secrets → Add, Type Secret; or `npx wrangler secret put`).
+3. In the Generate Code tab, enter this scope, set the duration to 10 minutes, and generate:
    `ZohoMail.messages.CREATE,ZohoMail.accounts.READ,ZohoCalendar.calendar.READ,ZohoCalendar.event.READ`
-3. Swap the code for a refresh token within 10 minutes:
-   ```sh
-   curl -X POST "https://accounts.zoho.eu/oauth/v2/token" \
-     -d grant_type=authorization_code -d client_id=CLIENT_ID -d client_secret=CLIENT_SECRET -d code=CODE
-   ```
-   Keep the `refresh_token` from the reply. The `access_token` is used in the next two steps.
-4. Find the Mail account ID (`accountId`) for hello@:
-   ```sh
-   curl -H "Authorization: Zoho-oauthtoken ACCESS_TOKEN" https://mail.zoho.eu/api/accounts
-   ```
-5. Find the calendar that appointment bookings land in. Copy its `uid` into `ZOHO_BOOKING_CALENDAR_UID` in `wrangler.toml`:
-   ```sh
-   curl -H "Authorization: Zoho-oauthtoken ACCESS_TOKEN" https://calendar.zoho.eu/api/v1/calendars
-   ```
+4. Straight away, save the code as the secret `ZOHO_GRANT_CODE`, then open `https://phase17-lead.charles-nasomogiafo.workers.dev/zoho-setup`.
+   The Worker swaps the code for a refresh token (kept in KV, never shown), finds the Mail account for hello@, and lists your calendars.
+   After the first success the page only says `alreadySetUp`. You can then delete `ZOHO_GRANT_CODE`.
+5. Copy the `uid` of the calendar that appointment bookings land in into `ZOHO_BOOKING_CALENDAR_UID` (a plain variable).
    If that calendar also has other events, put text that only booking titles contain into `BOOKING_TITLE_MATCH`, for example `20-minute`.
-6. Store the secrets:
-   ```sh
-   npx wrangler secret put ZOHO_CLIENT_ID
-   npx wrangler secret put ZOHO_CLIENT_SECRET
-   npx wrangler secret put ZOHO_REFRESH_TOKEN
-   npx wrangler secret put ZOHO_ACCOUNT_ID
-   ```
+
+`ZOHO_REFRESH_TOKEN` and `ZOHO_ACCOUNT_ID` secrets still work and take priority if set, so the manual curl route remains an option.
+To redo the setup, delete the `zoho:refresh_token` key from the KV namespace.
 
 The sender is hello@phaseseventeen.com. Before going live, send one test and check that the message headers show **SPF pass** and **DKIM pass**.
 
@@ -96,7 +83,7 @@ On its first hourly run, the booking sync only notes the bookings already in the
 npm test
 ```
 
-This runs 13 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, and booking sync.
+This runs 14 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, booking sync, and the one-off Zoho setup.
 
 **Live, before switching the form on for everyone:**
 
@@ -105,7 +92,7 @@ This runs 13 tests against mocked Notion, Zoho and Turnstile. They cover all thr
    ```sh
    curl -i -X POST https://phase17-lead.<sub>.workers.dev/lead -H "Origin: https://example.com" -H "Content-Type: application/json" -d '{}'
    ```
-3. **Failed-email test:** set a wrong `ZOHO_ACCOUNT_ID` with `wrangler secret put`, submit once, check that the "Auto-reply failed, send manually" Update appears, then put the right ID back.
+3. **Failed-email test:** set a wrong `ZOHO_ACCOUNT_ID` secret (it overrides the looked-up one), submit once, check that the "Auto-reply failed, send manually" Update appears, then delete that secret.
 4. **Booking test:** book a slot on the booking page with a test email. Within the hour, a Discovery deal should appear once, and only once.
 
 Watch the logs while testing with `npx wrangler tail`.
@@ -113,5 +100,5 @@ Watch the logs while testing with `npx wrangler tail`.
 ## Keeping it tidy
 
 - **Retention:** the privacy notice promises scorecard emails are kept for 12 months. Once a month, delete Contacts whose Notes start with "Scorecard" and are more than 12 months old, if no deal progressed. The Worker does not delete anything.
-- **Secrets** (`NOTION_TOKEN`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_ACCOUNT_ID`, `TURNSTILE_SECRET`) are only ever stored with `wrangler secret put`. They are never stored in this repo.
+- **Secrets** (`NOTION_TOKEN`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_GRANT_CODE`, `TURNSTILE_SECRET`, optionally `ZOHO_REFRESH_TOKEN` and `ZOHO_ACCOUNT_ID`) are only ever stored as Worker secrets; the refresh token from setup lives only in the Worker's private KV. They are never stored in this repo.
 - **Bank holidays:** add 2028 to `BANK_HOLIDAYS` in `src/util.js` at the end of 2027.

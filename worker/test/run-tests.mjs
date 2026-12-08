@@ -37,7 +37,16 @@ globalThis.fetch = async (url, init = {}) => {
   const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
   if (url.includes('turnstile/v0/siteverify')) return ok({ success: init.body.get('response') === 'good' });
-  if (url.endsWith('/oauth/v2/token')) return ok({ access_token: 'zoho-token' });
+  if (url.endsWith('/oauth/v2/token')) {
+    if (init.body.get('grant_type') === 'authorization_code') {
+      return init.body.get('code') === 'good-code' ? ok({ access_token: 'zoho-token', refresh_token: 'new-refresh' }) : ok({ error: 'invalid_code' });
+    }
+    return ok({ access_token: 'zoho-token' });
+  }
+  if (url === 'https://mail.zoho.eu/api/accounts') {
+    return ok({ data: [{ accountId: '7', primaryEmailAddress: 'other@x.com' }, { accountId: '42', primaryEmailAddress: 'hello@phaseseventeen.com' }] });
+  }
+  if (url === 'https://calendar.zoho.eu/api/v1/calendars') return ok({ calendars: [{ name: 'Bookings', uid: 'cal-1', extra: 'x' }] });
   if (url.startsWith('https://mail.zoho.eu/api/accounts/42/messages')) {
     if (mailFails) return new Response('{"status":{"code":500}}', { status: 500 });
     sent.push(body); return ok({ status: { code: 200 } });
@@ -226,6 +235,29 @@ await test('bookings: first run only marks existing events, then each new bookin
   r = await syncBookings(env);
   assert.equal(r.created, 0);
   assert.equal(db.deals.length, 1);
+});
+
+await test('Zoho setup: grant code becomes a stored refresh token, account id is found, then nothing more is revealed', async () => {
+  const kv = makeKV();
+  const e = { ...env, LEADS_KV: kv, ZOHO_REFRESH_TOKEN: undefined, ZOHO_ACCOUNT_ID: undefined, ZOHO_GRANT_CODE: 'bad-code' };
+  const call = async () => (await worker.fetch(new Request('https://w.example/zoho-setup'), e)).json();
+  let r = await call();
+  assert.equal(r.ok, false);
+  assert.equal(kv._m.has('zoho:refresh_token'), false);
+  e.ZOHO_GRANT_CODE = 'good-code';
+  r = await call();
+  assert.equal(r.ok, true);
+  assert.equal(r.mailAccountFound, true);
+  assert.deepEqual(r.calendars, [{ name: 'Bookings', uid: 'cal-1' }]);
+  assert.equal(kv._m.get('zoho:refresh_token'), 'new-refresh');
+  assert.equal(kv._m.get('zoho:account_id'), '42');
+  r = await call();
+  assert.deepEqual(r, { ok: true, alreadySetUp: true });
+  // Sending now works with the stored token and looked-up account id.
+  kv._m.delete('zoho:access_token');
+  const { sendMail } = await import('../src/zoho.js');
+  await sendMail(e, { to: 'a@b.co', subject: 's', html: 'h' });
+  assert.equal(sent.length, 1);
 });
 
 console.log(`\n${passed} tests passed`);

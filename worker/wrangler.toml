@@ -36,4 +36,4 @@ BOOKING_TITLE_MATCH = ""
 OWNER_EMAILS = "hello@phaseseventeen.com,cnasomogiafo@phaseseventeen.com"
 
 # Secrets (set with `npx wrangler secret put NAME`, never in this file):
-# NOTION_TOKEN, ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN, ZOHO_ACCOUNT_ID, TURNSTILE_SECRET
+# NOTION_TOKEN, ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_GRANT_CODE (one-off, see README), TURNSTILE_SECRET
