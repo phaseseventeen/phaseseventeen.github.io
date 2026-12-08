@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three-Workflow Shortlist · Phase17</title>
+<meta name="description" content="Rank candidate workflows by value and effort and find the three worth changing with AI first. From Phase17.">
+<link rel="canonical" href="https://phaseseventeen.com/resources/three-workflow-shortlist/">
+<meta property="og:title" content="Three-Workflow Shortlist · Phase17">
+<meta property="og:description" content="Rank candidate workflows by value and effort and find the three worth changing with AI first. From Phase17.">
+<meta property="og:url" content="https://phaseseventeen.com/resources/three-workflow-shortlist/">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://phaseseventeen.com/hero-workshop.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one working sheet per page. A short brief on top, the tool itself on a white
+   sheet with ruled rows, editable in place, and a dark strip at the foot that points to the call. */
+:root{color-scheme:light;--paper:#F6F5F1;--paper-2:#EFEDE6;--card:#FFFFFF;--ink:#15201A;--ink-2:#3A443E;--ink-3:#4A544E;--line:#D9D6CC;--green:#1F4D3F;--deep:#17261F;--accent:#D4F36B;--warn:#F4A58A;
+--display:'Newsreader',Georgia,'Times New Roman',serif;--body:'Hanken Grotesk',ui-sans-serif,'Helvetica Neue',Arial,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--ink)}h1,h2,h3{text-wrap:balance;margin:0}p{margin:0;text-wrap:pretty}
+.wrap{max-width:860px;margin:0 auto;padding:0 20px}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+header.top{border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:16px;padding-bottom:16px;flex-wrap:wrap}
+.mark{font-family:var(--display);font-size:26px;font-weight:600;letter-spacing:-.02em;text-decoration:none;color:var(--ink);display:inline-flex;align-items:baseline}
+.mark span{font-family:var(--mono);font-size:20px;font-weight:500;background:var(--accent);padding:0 5px;margin-left:3px;border-radius:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;font:inherit;font-weight:600;font-size:15px;text-decoration:none;cursor:pointer;border:1.5px solid var(--ink);background:var(--ink);color:var(--paper)}
+.btn.ghost{background:transparent;color:var(--ink)}.btn.lime{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.hero{padding:40px 0 24px;display:flex;flex-direction:column;gap:16px}
+.hero h1{font-family:var(--display);font-weight:500;font-size:clamp(34px,7vw,54px);line-height:1.04;letter-spacing:-.025em}
+.hero p{font-size:18.5px;color:var(--ink-2);max-width:36em}
+.meta{display:flex;gap:8px 22px;flex-wrap:wrap;font-size:14.5px;color:var(--ink-3);padding:0;margin:0;list-style:none}
+.meta b{color:var(--ink);font-weight:600}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 0 18px}
+.tools .note{font-size:14px;color:var(--ink-3)}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px 22px;display:flex;flex-direction:column;gap:22px;margin-bottom:22px}
+.sheet h2{font-family:var(--display);font-weight:500;font-size:27px;line-height:1.1}
+.sheet h3{font-size:17px;font-weight:700}
+.sec{display:flex;flex-direction:column;gap:12px}
+.lab{font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.eg{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);border:1px dashed #BDB9AD;border-radius:3px;padding:2px 7px;vertical-align:middle}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:15px;min-width:560px}
+table.t th{text-align:left;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:500;padding:8px 10px;border-bottom:1.5px solid var(--ink);vertical-align:bottom}
+table.t td{padding:10px;border-bottom:1px solid #E2DFD6;vertical-align:top}
+table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.t tr.tot td{border-top:1.5px solid var(--ink);border-bottom:none;font-weight:700}
+[data-e]{border-radius:3px;outline:none;transition:background .12s}
+[data-e]:hover{background:#F3F8DD}[data-e]:focus{background:#EAF5BF}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
+.box{border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:8px;background:var(--card);min-width:0}
+.box.tint{background:var(--paper-2)}.box.dark{background:var(--deep);color:var(--paper);border-color:var(--deep)}
+.box.dark .lab{color:var(--accent)}.box.dark p{color:#C9D1CB}
+.big{font-family:var(--display);font-size:40px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+ol.steps,ul.plain{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+ol.steps{counter-reset:s}ol.steps>li{counter-increment:s;display:grid;grid-template-columns:38px 1fr;gap:4px 10px}
+ol.steps>li::before{content:counter(s);font-family:var(--display);font-size:30px;line-height:1;color:var(--green)}
+ol.steps>li>*{grid-column:2}ol.steps>li>b{font-size:16.5px}
+ul.tick li{padding-left:22px;position:relative}ul.tick li::before{content:"";position:absolute;left:2px;top:.55em;width:9px;height:9px;border:1.5px solid var(--green);border-radius:2px}
+.muted{color:var(--ink-3);font-size:14.5px}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--paper-2);border:1px solid var(--line);white-space:nowrap}
+.pill.go{background:var(--accent);border-color:var(--accent)}.pill.warn{background:var(--warn);border-color:var(--warn)}.pill.deep{background:var(--deep);border-color:var(--deep);color:var(--paper)}
+input.in,select.in{font:inherit;font-size:15px;color:var(--ink);border:1.5px solid #BDB9AD;border-radius:6px;background:var(--card);min-height:40px;padding:0 10px;width:100%}
+input.in.n{text-align:right;font-variant-numeric:tabular-nums}
+.cta{background:var(--deep);color:var(--paper);border-radius:10px;padding:26px 22px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;margin:8px 0 40px}
+.cta h2{font-family:var(--display);font-weight:500;font-size:26px;line-height:1.12;max-width:20em}.cta p{color:#C9D1CB;font-size:15.5px;max-width:34em;margin-top:6px}
+footer{border-top:1px solid var(--line);padding:22px 0 34px;font-size:13px;color:var(--ink-3)}
+footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.src{font-size:13.5px;color:var(--ink-3)}.src a{color:var(--green)}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+
+.plot{width:100%;max-width:460px;height:auto;display:block}
+.plot text{font-family:var(--mono);font-size:10px;fill:var(--ink-3)}
+.plot .q{font-family:var(--body);font-size:11px;font-weight:700;fill:var(--ink-2)}
+.rank{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.rank li{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:6px}
+.rank li.top{background:#F3F8DD;border-color:#C9DD7C}
+.rank .n{font-family:var(--display);font-size:24px;color:var(--green);line-height:1}
+table.t td{vertical-align:middle}
+.x{border:none;background:none;font:inherit;color:var(--ink-3);cursor:pointer;min-width:32px;min-height:40px;font-size:18px}
+</style>
+</head>
+<body data-page="shortlist">
+<header class="top"><div class="wrap">
+<a class="mark" href="https://phaseseventeen.com" aria-label="Phase17 home">Phase<span>17</span></a>
+<a class="btn ghost" href="https://calendar.zoho.eu/zc/view/slot-booking/0801123e7457e416802c2abec597a90d0000062b06a9f4367fefea8b1aedb92f02148358d4b0aa084405db805307aa81cc22b4b4b2e61432861e9a7c78dae61beec0">Book a 20-minute call</a>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<span class="eyebrow">Phase17 toolkit · Worksheet</span>
+<h1>Pick three workflows, not thirty use cases.</h1>
+<p>List the workflows where AI might help, score each for value and effort, and the sheet ranks them. The top three are where to start. Everything else waits.</p>
+<ul class="meta"><li><b>15 minutes</b></li><li>Best done with the people who do the work</li><li>Example rows are filled in. Replace them with yours.</li></ul>
+<p><a class="btn ghost" href="/assets/resources/Phase17-Three-Workflow-Shortlist.pdf" download>Download PDF</a> <a href="/resources/" style="margin-left:12px;font-size:15px">All resources</a></p>
+</section>
+
+<div id="sheet">
+
+<div class="sheet">
+ <div class="sec"><span class="lab">Step 1 · List and score</span>
+ <p class="muted"><b>Value</b>: what improving this workflow would be worth commercially. More customers served with the same team, faster replies or delivery, deals won, cost or risk removed. 1 (little) to 5 (a lot). <b>Effort</b>: what the change takes and costs. Count data and tools, staff training, the time people need to adjust, and what the AI will cost to run at this volume. 1 (easy and cheap) to 5 (hard and costly).</p>
+ <div class="scroll"><table class="t"><thead><tr><th style="width:28px">#</th><th>Workflow</th><th style="width:92px">Value</th><th style="width:92px">Effort</th><th style="width:36px"></th></tr></thead><tbody id="rows"></tbody></table></div>
+ <div class="tools" style="padding:0"><button class="btn ghost" type="button" id="add">Add a workflow</button><button class="btn ghost" type="button" id="clear">Clear the examples</button><button class="btn" type="button" id="copy2">Copy the shortlist</button><span class="note" id="note2" role="status"></span></div>
+ </div>
+ <div class="grid2">
+  <div class="sec"><span class="lab">Step 2 · See where they sit</span>
+   <svg class="plot" id="plot" viewBox="0 0 320 300" role="img" aria-label="Workflows plotted by value and effort"></svg>
+  </div>
+  <div class="sec"><span class="lab">Step 3 · Your shortlist</span>
+   <ol class="rank" id="rank"></ol>
+   <p class="muted">Ranked by value first, then by lower effort. The top three are highlighted.</p>
+  </div>
+ </div>
+</div>
+<div class="sheet">
+ <h2>How to use the result</h2>
+ <ol class="steps">
+  <li><b>Check the top three with the people who do the work.</b><span>If they do not recognise the problem, the value score is wrong.</span></li>
+  <li><b>Say what each one would let you do.</b><span>Serve more customers with the same team, reply the same day, quote before a rival does. Time saved is only the means.</span></li>
+  <li><b>Write down what each one costs today.</b><span>Hours, days, error rate or money. Without a baseline there is nothing to report later.</span></li>
+  <li><b>Give each one an owner in the business.</b><span>A named person, outside IT, who wants the result.</span></li>
+  <li><b>Park the rest in writing.</b><span>A visible not-now list stops the same ideas coming back every month.</span></li>
+ </ol>
+</div>
+
+</div>
+<section class="cta"><div><h2>Want this done properly, for your business?</h2><p>The two-week AI Implementation Diagnostic finds the three workflows worth changing, what each is worth and who should own it.</p></div>
+<a class="btn lime" href="https://calendar.zoho.eu/zc/view/slot-booking/0801123e7457e416802c2abec597a90d0000062b06a9f4367fefea8b1aedb92f02148358d4b0aa084405db805307aa81cc22b4b4b2e61432861e9a7c78dae61beec0">Book a 20-minute call</a></section>
+</main>
+<footer><div class="wrap"><span>© 2026 Phase17 Ltd</span><span>phaseseventeen.com · hello@phaseseventeen.com</span></div></footer>
+<script>
+(function(){
+  var KEY='p17-shortlist-rows';
+  var EX=[['Support ticket triage and first response',4,2],['Customer onboarding packs',5,3],['Sales proposal and RFP drafting',4,3],['Monthly management reporting',3,2],['Contract review, first pass',4,4],['Meeting notes and actions',2,1]];
+  var rows=EX.map(function(r){return r.slice();});
+  try{var s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))rows=s;}catch(e){}
+  var tb=document.getElementById('rows'),rank=document.getElementById('rank'),plot=document.getElementById('plot'),note=document.getElementById('note2');
+  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function sel(i,k,v){var h='<select class="in" id="s'+i+'_'+k+'" data-i="'+i+'" data-k="'+k+'" aria-label="'+(k===1?'Value':'Effort')+' for row '+(i+1)+'">';for(var n=1;n<=5;n++)h+='<option'+(n===v?' selected':'')+'>'+n+'</option>';return h+'</select>';}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(rows));}catch(e){}}
+  function order(){return rows.map(function(r,i){return {i:i,n:r[0],v:r[1],e:r[2]};}).filter(function(r){return r.n.trim();}).sort(function(a,b){return b.v-a.v||a.e-b.e;});}
+  function label(r){return r.v>=4?(r.e<=3?['Do first','go']:['Plan properly','deep']):(r.e<=3?['If time allows','']:['Leave','warn']);}
+  function draw(){
+    var o=order(),h='';
+    o.forEach(function(r,k){var l=label(r);h+='<li class="'+(k<3?'top':'')+'"><span class="n">'+(k+1)+'</span><span>'+esc(r.n)+'</span><span class="pill '+l[1]+'">'+l[0]+'</span></li>';});
+    rank.innerHTML=h||'<li><span></span><span class="muted">Add a workflow to see your shortlist.</span><span></span></li>';
+    var L=40,T=14,W=262,H=246,s='';
+    s+='<rect x="'+L+'" y="'+T+'" width="'+W+'" height="'+H+'" fill="#FFFFFF" stroke="#D9D6CC"/>';
+    s+='<rect x="'+L+'" y="'+T+'" width="'+(W*0.6)+'" height="'+(H*0.4)+'" fill="#F3F8DD"/>';
+    s+='<line x1="'+(L+W*0.6)+'" y1="'+T+'" x2="'+(L+W*0.6)+'" y2="'+(T+H)+'" stroke="#D9D6CC"/><line x1="'+L+'" y1="'+(T+H*0.4)+'" x2="'+(L+W)+'" y2="'+(T+H*0.4)+'" stroke="#D9D6CC"/>';
+    s+='<text class="q" x="'+(L+8)+'" y="'+(T+16)+'">Do first</text><text class="q" x="'+(L+W-8)+'" y="'+(T+16)+'" text-anchor="end">Plan properly</text><text class="q" x="'+(L+8)+'" y="'+(T+H-8)+'">If time allows</text><text class="q" x="'+(L+W-8)+'" y="'+(T+H-8)+'" text-anchor="end">Leave</text>';
+    s+='<text x="'+(L+W/2)+'" y="'+(T+H+26)+'" text-anchor="middle">EFFORT: low to high</text><text transform="translate(14 '+(T+H/2)+') rotate(-90)" text-anchor="middle">VALUE: low to high</text>';
+    var seen={};
+    o.forEach(function(r,k){var key=r.v+'-'+r.e,d=seen[key]||0;seen[key]=d+1;
+      var x=L+(r.e-0.5)/5*W+d*17-(d?4:0),y=T+H-(r.v-0.5)/5*H;
+      s+='<circle cx="'+x+'" cy="'+y+'" r="10" fill="'+(k<3?'#15201A':'#FFFFFF')+'" stroke="#15201A" stroke-width="1.5"/><text x="'+x+'" y="'+(y+3.5)+'" text-anchor="middle" style="font-size:10.5px;font-weight:500;fill:'+(k<3?'#F6F5F1':'#15201A')+'">'+(k+1)+'</text>';});
+    plot.innerHTML=s;
+  }
+  function render(){
+    var h='';rows.forEach(function(r,i){h+='<tr><td class="muted">'+(i+1)+'</td><td><input class="in" id="n'+i+'" data-i="'+i+'" data-k="0" value="'+esc(r[0])+'" placeholder="Name the workflow" aria-label="Workflow '+(i+1)+'"></td><td>'+sel(i,1,r[1])+'</td><td>'+sel(i,2,r[2])+'</td><td><button class="x" type="button" data-del="'+i+'" aria-label="Remove row '+(i+1)+'">×</button></td></tr>';});
+    tb.innerHTML=h;draw();
+  }
+  tb.addEventListener('input',function(e){var t=e.target,i=t.getAttribute('data-i');if(i===null)return;var k=+t.getAttribute('data-k');rows[+i][k]=k===0?t.value:+t.value;save();draw();});
+  tb.addEventListener('click',function(e){var d=e.target.getAttribute('data-del');if(d!==null){rows.splice(+d,1);save();render();}});
+  document.getElementById('add').addEventListener('click',function(){rows.push(['',3,3]);save();render();var el=document.getElementById('n'+(rows.length-1));if(el)el.focus();});
+  document.getElementById('clear').addEventListener('click',function(){rows=[['',3,3],['',3,3],['',3,3]];save();render();note.textContent='Cleared. Add your own workflows.';});
+  document.getElementById('copy2').addEventListener('click',function(){
+    var t='Three-Workflow Shortlist (Phase17)\n'+order().map(function(r,k){return (k+1)+'. '+r.n+' | value '+r.v+', effort '+r.e+' | '+label(r)[0];}).join('\n');
+    try{navigator.clipboard.writeText(t).then(function(){note.textContent='Shortlist copied.';},function(){note.textContent='Copy was blocked by your browser.';});}catch(err){note.textContent='Copy was blocked by your browser.';}
+  });
+  render();
+})();
+</script>
+<script>
+(function(){
+  var KEY='p17-'+document.body.getAttribute('data-page');
+  var els=[].slice.call(document.querySelectorAll('[data-e]'));
+  var orig=els.map(function(e){return e.innerHTML;});
+  var saved=null;try{saved=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+  els.forEach(function(e,i){
+    e.setAttribute('contenteditable','true');e.setAttribute('spellcheck','true');
+    if(saved&&typeof saved[i]==='string'&&saved.length===els.length)e.textContent=saved[i];
+    e.addEventListener('input',function(){try{localStorage.setItem(KEY,JSON.stringify(els.map(function(x){return x.innerText;})));}catch(err){}});
+  });
+  var note=document.getElementById('note');
+  function say(t){if(note)note.textContent=t;}
+  var c=document.getElementById('copy');
+  if(c)c.addEventListener('click',function(){
+    var t=document.getElementById('sheet').innerText.replace(/\n{3,}/g,'\n\n');
+    try{navigator.clipboard.writeText(t).then(function(){say('Copied. Paste it into a doc or email.');},function(){say('Copy was blocked. Select the text to copy it.');});}
+    catch(err){say('Copy was blocked. Select the text to copy it.');}
+  });
+  var r=document.getElementById('reset');
+  if(r)r.addEventListener('click',function(){
+    els.forEach(function(e,i){e.innerHTML=orig[i];});
+    try{localStorage.removeItem(KEY);}catch(err){}
+    if(window.P17reset)window.P17reset();
+    say('Back to the example.');
+  });
+})();
+</script>
+</body>
+</html>
