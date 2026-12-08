@@ -36,7 +36,7 @@ globalThis.fetch = async (url, init = {}) => {
   const body = init.body && typeof init.body === 'string' ? JSON.parse(init.body) : null;
   const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
-  if (url.includes('turnstile/v0/siteverify')) return ok({ success: init.body.get('response') === 'good' });
+  if (url.includes('turnstile/v0/siteverify')) return ok({ success: init.body.get('response').startsWith('good') });
   if (url.endsWith('/oauth/v2/token')) {
     if (init.body.get('grant_type') === 'authorization_code') {
       return init.body.get('code') === 'good-code' ? ok({ access_token: 'zoho-token', refresh_token: 'new-refresh' }) : ok({ error: 'invalid_code' });
@@ -267,6 +267,13 @@ await test('booking calendar "default" resolves to the default calendar and is c
   const r = await syncBookings(e);
   assert.equal(r.firstRun, true);
   assert.equal(kv._m.get('zoho:calendar_uid'), 'cal-1');
+});
+
+await test('a real-length Turnstile token (over 500 characters) is accepted', async () => {
+  reset();
+  const res = await post({ ...base, turnstileToken: 'good' + 'x'.repeat(1200), email: 'long@acme.co.uk', score: 3, band: 'Tools without a plan', area: 'Ownership' }, { ip: '9.9.9.9' });
+  assert.equal(res.status, 200);
+  assert.equal(db.contacts.length, 1);
 });
 
 console.log(`\n${passed} tests passed`);

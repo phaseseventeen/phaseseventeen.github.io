@@ -20,7 +20,7 @@ function json(env, origin, status, body) {
 }
 
 async function verifyTurnstile(env, token, ip) {
-  if (!token || typeof token !== 'string') return false;
+  if (!token || typeof token !== 'string' || token.length > 2048) return false;
   const form = new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token });
   if (ip) form.set('remoteip', ip);
   const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
