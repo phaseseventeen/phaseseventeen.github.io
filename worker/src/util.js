@@ -21,6 +21,16 @@ export function clean(v) {
   return typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, ' ').trim() : '';
 }
 
+// Score twelve answers in groups of three, in the order of AREAS. The weakest area is the
+// first lowest group, or 'None' if every group scores 5 or more out of 6 (as on the page).
+export function scoreAnswers(answers) {
+  const subs = [0, 1, 2, 3].map((g) => answers[g * 3] + answers[g * 3 + 1] + answers[g * 3 + 2]);
+  const score = subs.reduce((a, b) => a + b, 0);
+  let low = 0;
+  subs.forEach((v, i) => { if (v < subs[low]) low = i; });
+  return { score, band: bandFor(score), area: subs[low] >= 5 ? 'None' : AREAS[low], subs };
+}
+
 // Validate a POST /lead body. Returns {ok:true, lead} or {ok:false, error}.
 export function validateLead(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Invalid request.' };
@@ -44,13 +54,13 @@ export function validateLead(body) {
   };
 
   if (source === 'scorecard') {
-    const score = Number(body.score);
-    if (!Number.isInteger(score) || score < 0 || score > 24) return { ok: false, error: 'Invalid score.' };
-    const band = clean(body.band);
-    if (!BANDS.includes(band) || band !== bandFor(score)) return { ok: false, error: 'Invalid band.' };
-    const area = clean(body.area);
-    if (!AREAS.includes(area)) return { ok: false, error: 'Invalid area.' };
-    Object.assign(lead, { score, band, area });
+    // The score is recalculated here from all twelve answers (0 No, 1 Partly, 2 Yes).
+    // Any score, band or area the browser sends is ignored.
+    const answers = body.answers;
+    if (!Array.isArray(answers) || answers.length !== 12 || !answers.every((a) => a === 0 || a === 1 || a === 2)) {
+      return { ok: false, error: 'Answer all twelve questions first.' };
+    }
+    Object.assign(lead, scoreAnswers(answers));
   } else {
     lead.message = clean(body.message);
   }

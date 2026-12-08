@@ -2,7 +2,7 @@
 // Run: node test/run-tests.mjs
 import assert from 'node:assert/strict';
 import worker, { syncBookings } from '../src/index.js';
-import { addWorkingDays } from '../src/util.js';
+import { addWorkingDays, bandFor, scoreAnswers } from '../src/util.js';
 
 const ORIGIN = 'https://phaseseventeen.com';
 let db, sent, mailFails, calendarEvents, counter;
@@ -16,7 +16,7 @@ const DS = {
   'c-contacts': 'contacts', 'c-clients': 'clients', 'c-deals': 'deals', 'c-updates': 'updates',
 };
 const env = {
-  ALLOWED_ORIGIN: ORIGIN, FROM_ADDRESS: 'hello@phaseseventeen.com',
+  ALLOWED_ORIGIN: ORIGIN, FROM_ADDRESS: 'hello@phaseseventeen.com', SITE_URL: 'https://phaseseventeen.com',
   SHORTLIST_URL: 'https://phaseseventeen.com/assets/resources/Phase17-Three-Workflow-Shortlist.pdf',
   BOOKING_URL: 'https://phaseseventeen.com/book',
   NOTION_CONTACTS_DS: 'c-contacts', NOTION_CLIENTS_DS: 'c-clients', NOTION_DEALS_DS: 'c-deals', NOTION_UPDATES_DS: 'c-updates',
@@ -82,7 +82,25 @@ globalThis.fetch = async (url, init = {}) => {
   throw new Error('Unmocked fetch: ' + url);
 };
 
+// Most tests describe a submission by score, band and weakest area. Turn that into twelve
+// answers that produce it, as the page now sends answers and the Worker scores them.
+function answersFor(score, band, area) {
+  if (!Number.isInteger(score) || bandFor(score) !== band) return undefined;
+  const per = (t) => [Math.min(2, t), Math.min(2, Math.max(0, t - 2)), Math.max(0, t - 4)];
+  for (let i = 0; i < 7 ** 4; i++) {
+    const subs = [i % 7, Math.floor(i / 7) % 7, Math.floor(i / 49) % 7, Math.floor(i / 343)];
+    const a = subs.flatMap(per);
+    const r = scoreAnswers(a);
+    if (r.score === score && r.area === area) return a;
+  }
+  return undefined;
+}
+
 function post(data, { origin = ORIGIN, ip = '1.1.1.1' } = {}) {
+  if (data.source === 'scorecard' && !('answers' in data)) {
+    const a = answersFor(data.score, data.band, data.area);
+    if (a) data = { ...data, answers: a };
+  }
   return worker.fetch(new Request('https://phase17-lead.example.workers.dev/lead', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: origin, 'CF-Connecting-IP': ip },
@@ -274,6 +292,30 @@ await test('a real-length Turnstile token (over 500 characters) is accepted', as
   const res = await post({ ...base, turnstileToken: 'good' + 'x'.repeat(1200), email: 'long@acme.co.uk', score: 3, band: 'Tools without a plan', area: 'Ownership' }, { ip: '9.9.9.9' });
   assert.equal(res.status, 200);
   assert.equal(db.contacts.length, 1);
+});
+
+await test('scorecard: incomplete or missing answers are refused and create nothing', async () => {
+  reset();
+  for (const [i, answers] of [[undefined], [[2, 2, 2]], [new Array(11).fill(1)], [[...new Array(11).fill(1), 3]], [[...new Array(11).fill(1), null]]].entries()) {
+    const body = { ...base, email: 'part@acme.co.uk', score: 0, band: 'Tools without a plan', area: 'Ownership', answers: answers[0] };
+    const res = await post(body, { ip: `7.7.7.${i}` });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'Answer all twelve questions first.');
+  }
+  assert.equal(db.contacts.length, 0);
+  assert.equal(sent.length, 0);
+});
+
+await test('scorecard: score, band and area come from the answers, not from what the browser claims', async () => {
+  reset();
+  const answers = [2, 2, 2, 2, 2, 1, 1, 0, 0, 2, 2, 2]; // 6, 5, 1, 6 = 18; weakest Adoption
+  const res = await post({ ...base, email: 'liar@acme.co.uk', company: 'Acme', score: 0, band: 'Tools without a plan', area: 'Ownership', answers }, { ip: '6.6.6.6' });
+  assert.equal(res.status, 200);
+  assert.match(txt(db.contacts[0].properties.Notes), /^Scorecard 18\/24, Implementation is working, weakest: Adoption, /);
+  assert.equal(sent[0].subject, 'Your AI Value Gap score: 18/24');
+  assert.ok(sent[0].content.includes('<b>Adoption</b>'));
+  assert.ok(sent[0].content.includes('https://phaseseventeen.com/resources/three-workflow-shortlist/'));
+  assert.ok(sent[0].content.includes('blank worksheet, with a filled-in worked example at the back'));
 });
 
 console.log(`\n${passed} tests passed`);

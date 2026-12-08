@@ -30,7 +30,7 @@ ${p(escapeHtml(BAND_COPY[lead.band]))}
 ${p(lead.area === 'None'
     ? 'None of the four areas stood out as weak, which is rare.'
     : `Your weakest area was <b>${escapeHtml(area)}</b>. That's usually where to start.`)}
-${p(`To work out which three workflows are worth changing, here's the one-page shortlist I use with clients: <a href="${env.SHORTLIST_URL}" style="color:#1F4D3F;">Three-Workflow Shortlist (PDF)</a>`)}
+${p(`To work out which three workflows are worth changing, use the Three-Workflow Shortlist I use with clients. You can score your own workflows online: <a href="${env.SITE_URL}/resources/three-workflow-shortlist/" style="color:#1F4D3F;">${env.SITE_URL}/resources/three-workflow-shortlist/</a>. If you'd rather work on paper, the PDF is a blank worksheet, with a filled-in worked example at the back: <a href="${env.SHORTLIST_URL}" style="color:#1F4D3F;">${env.SHORTLIST_URL}</a>`)}
 ${p(`If you'd like a second opinion on your result, I keep 20-minute calls free for exactly that. No pitch, just one stuck workflow and what I'd do about it: <a href="${env.BOOKING_URL}" style="color:#1F4D3F;">book a call</a>`)}
 ${p('Charles')}
 ${SIGNATURE}
