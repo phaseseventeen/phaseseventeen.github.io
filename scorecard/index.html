@@ -320,8 +320,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   render();
 
   // Optional result email. Hidden until the Worker endpoint and Turnstile site key are set.
-  var LEAD_ENDPOINT = '';
-  var TURNSTILE_SITEKEY = '';
+  var LEAD_ENDPOINT = 'https://phase17-lead.charles-nasomogiafo.workers.dev/lead';
+  var TURNSTILE_SITEKEY = '0x4AAAAAAGmIEbIdqOAEWhzq';
   var mailme = $('mailme'), tsLoaded = false, tsWidget = null, sent = false;
   function showMailme(){
     if (!LEAD_ENDPOINT || !TURNSTILE_SITEKEY || sent) return;
