@@ -3,7 +3,7 @@
 //   cron hourly - pick up new Zoho Calendar appointment bookings and log them to Notion.
 import { validateLead, londonDate } from './util.js';
 import { logLead, addUpdate } from './notion.js';
-import { sendMail, listBookingEvents } from './zoho.js';
+import { sendMail, listBookingEvents, setupZoho } from './zoho.js';
 import { scorecardEmail } from './email.js';
 
 const RATE_LIMIT = 5; // submissions per IP per hour
@@ -131,7 +131,13 @@ export async function syncBookings(env, now = new Date()) {
 }
 
 export default {
-  fetch: (request, env) => handleLeadRequest(request, env),
+  async fetch(request, env) {
+    if (new URL(request.url).pathname === '/zoho-setup' && request.method === 'GET') {
+      const out = await setupZoho(env).catch((err) => ({ ok: false, error: err.message }));
+      return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+    return handleLeadRequest(request, env);
+  },
   scheduled(event, env, ctx) {
     ctx.waitUntil(syncBookings(env).catch((err) => console.error('booking sync', err.message)));
   },
