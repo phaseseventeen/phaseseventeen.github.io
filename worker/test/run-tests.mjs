@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import worker, { syncBookings } from '../src/index.js';
 import { addWorkingDays, bandFor, scoreAnswers } from '../src/util.js';
+import { AREA_ADVICE } from '../src/email.js';
+import { readFileSync } from 'node:fs';
 
 const ORIGIN = 'https://phaseseventeen.com';
 let db, sent, mailFails, calendarEvents, counter;
@@ -59,13 +61,17 @@ globalThis.fetch = async (url, init = {}) => {
     let q = path.match(/^data_sources\/(.+)\/query$/);
     if (q) {
       const table = db[DS[q[1]]];
-      const f = body.filter;
-      const hits = table.filter((p) => {
+      const match = (p, f) => {
+        if (f.and) return f.and.every((g) => match(p, g));
+        if (f.or) return f.or.some((g) => match(p, g));
         const prop = p.properties[f.property];
         if (f.email) return prop?.email === f.email.equals;
         if (f.title) return txt(prop) === f.title.equals;
+        if (f.select) return prop?.select?.name === f.select.equals;
+        if (f.relation) return (prop?.relation || []).some((r) => r.id === f.relation.contains);
         return false;
-      });
+      };
+      const hits = table.filter((p) => match(p, body.filter));
       return ok({ results: hits.slice(0, 1) });
     }
     if (path === 'pages' && init.method === 'POST') {
@@ -173,11 +179,67 @@ await test('known email: no duplicate contact or deal, an Update on the client i
   assert.equal(sent.length, 2);
 });
 
-await test('existing client is reused for a new contact at the same company', async () => {
+await test('second scorecard from the same company: new contact and an Update, no second deal', async () => {
   await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
-  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '2.2.2.2' });
+  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 14, band: 'Pockets of value', area: 'Value' }, { ip: '2.2.2.2' });
   assert.equal(db.clients.length, 1);
   assert.equal(db.contacts.length, 2);
+  assert.equal(db.contacts[1].properties.Client.relation[0].id, db.clients[0].id);
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.updates.length, 1);
+  assert.equal(txt(db.updates[0].properties.Update), 'Another scorecard from b@acme.co.uk: 14/24, Pockets of value');
+  assert.equal(db.updates[0].properties.Client.relation[0].id, db.clients[0].id);
+  assert.equal(sent.length, 2);
+});
+
+await test('a closed deal does not block a new one', async () => {
+  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
+  db.deals[0].properties.Stage = { select: { name: 'Lost' } };
+  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '2.2.2.2' });
+  assert.equal(db.deals.length, 2);
+  assert.equal(db.updates.length, 0);
+});
+
+await test('an open Discovery deal also counts as open', async () => {
+  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
+  db.deals[0].properties.Stage = { select: { name: 'Discovery' } };
+  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '2.2.2.2' });
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.updates.length, 1);
+});
+
+await test('personal email with no company: client is "[first name] (personal email)", with no website', async () => {
+  await post({ ...base, email: 'sam.jones@gmail.com', name: 'sam jones', score: 5, band: 'Tools without a plan', area: 'Value' });
+  assert.equal(txt(db.clients[0].properties.Client), 'Sam (personal email)');
+  assert.equal(db.clients[0].properties.Website, undefined);
+  assert.equal(txt(db.deals[0].properties.Deal), 'Sam (personal email): inbound');
+  for (const [email, name, want] of [
+    ['x@hotmail.co.uk', '', 'x@hotmail.co.uk (personal email)'],
+    ['y@proton.me', 'Yan', 'Yan (personal email)'],
+    ['z@yahoo.fr', '', 'z@yahoo.fr (personal email)'],
+    ['w@btinternet.com', 'Wil', 'Wil (personal email)'],
+  ]) {
+    await post({ ...base, email, name, score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: email });
+    assert.ok(db.clients.some((c) => txt(c.properties.Client) === want), want);
+  }
+  await post({ ...base, email: 'v@gmail.com', company: 'Vale Ltd', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '9.9.9.1' });
+  assert.ok(db.clients.some((c) => txt(c.properties.Client) === 'Vale Ltd'));
+  await post({ ...base, email: 'u@umber.co.uk', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '9.9.9.2' });
+  assert.ok(db.clients.some((c) => txt(c.properties.Client) === 'umber.co.uk'));
+});
+
+await test('email: link text, and the weakest-area advice matches the scorecard page word for word', async () => {
+  const page = readFileSync(new URL('../../scorecard/index.html', import.meta.url), 'utf8');
+  for (const [area, advice] of Object.entries(AREA_ADVICE)) assert.ok(page.includes(`'${advice}'`), `page advice for ${area}`);
+  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 12, band: 'Pockets of value', area: 'Adoption' });
+  const html = sent[0].content;
+  assert.ok(html.includes(`>score your own workflows online</a>`));
+  assert.ok(html.includes(`>download the PDF (blank worksheet with a worked example at the back)</a>`));
+  assert.ok(!html.includes(`>${env.SHORTLIST_URL}<`));
+  assert.ok(!html.includes(`>${env.SITE_URL}/resources`));
+  assert.ok(html.includes(AREA_ADVICE.Adoption));
+  await post({ ...base, email: 'b@best.co.uk', answers: new Array(12).fill(2) }, { ip: '2.2.2.2' });
+  assert.ok(sent[1].content.includes(AREA_ADVICE.None));
 });
 
 await test('another origin is rejected and creates nothing', async () => {
@@ -315,7 +377,7 @@ await test('scorecard: score, band and area come from the answers, not from what
   assert.equal(sent[0].subject, 'Your AI Value Gap score: 18/24');
   assert.ok(sent[0].content.includes('<b>Adoption</b>'));
   assert.ok(sent[0].content.includes('https://phaseseventeen.com/resources/three-workflow-shortlist/'));
-  assert.ok(sent[0].content.includes('blank worksheet, with a filled-in worked example at the back'));
+  assert.ok(sent[0].content.includes('blank worksheet with a worked example at the back'));
 });
 
 console.log(`\n${passed} tests passed`);

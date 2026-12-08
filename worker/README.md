@@ -14,7 +14,8 @@ Nothing here costs money. The Workers free plan allows 100,000 requests a day. T
 3. **Notion first.**
    - **New email:** creates a Contact (Name, Email, Role, and Notes reading `Scorecard 12/24, Pockets of value, weakest: Ownership, 2026-12-08`). It finds the Client by company name or creates one with Status set to Prospect, then links them. It also creates a Deal named `[Company]: inbound` with Stage Lead, Offer AI Implementation Diagnostic, Source Scorecard, Client linked, and Follow-up due set to 2 working days later. Working days skip weekends and England bank holidays for 2026–27, which are listed in `src/util.js`.
    - **Known email:** nothing is duplicated. The new line is added to the contact's Notes, and an Update ("Scorecard taken again") goes on the existing client.
-   - If there is no company, the Client is named after the email domain. For Gmail and other personal addresses, it uses the person's name instead.
+   - **New email at a client that already has a deal at Lead or Discovery:** one open deal per client. The Contact is created and linked, and an Update reading `Another scorecard from [email]: [score]/24, [band]` goes on the client. No second deal is created.
+   - If there is no company, the Client is named after the email domain. For Gmail, Outlook, Hotmail, Live, iCloud, me.com, Yahoo, AOL, Proton, BT Internet and similar personal addresses, it is named `[First name or email] (personal email)`.
    - If Notion fails, the visitor is told it didn't go through and is given hello@ instead.
 4. **Then the email.** The copy is from the brief and varies by band. The Shortlist PDF is linked, not attached. The call link is phaseseventeen.com/book, and the email ends with Charles's standard signature. If sending fails, the visitor still sees success, and an Update reading "Auto-reply failed, send manually" goes on the client in Notion.
 
@@ -53,7 +54,7 @@ The data source IDs are already in `wrangler.toml`.
 `ZOHO_REFRESH_TOKEN` and `ZOHO_ACCOUNT_ID` secrets still work and take priority if set, so the manual curl route remains an option.
 To redo the setup, delete the `zoho:refresh_token` key from the KV namespace.
 
-The sender is hello@phaseseventeen.com. Before going live, send one test and check that the message headers show **SPF pass** and **DKIM pass**.
+The sender is hello@phaseseventeen.com. The Zoho Mail API's `fromAddress` takes an email address only, not a display name, so the name recipients see ("Charles Nas-Omogiafo, Phase17") is the display name set for hello@ in Zoho Mail: Settings → Mail → Send Mail As → edit hello@ → Display name. Before going live, send one test and check that the message headers show **SPF pass** and **DKIM pass**.
 
 ### 3. Turnstile
 
@@ -83,7 +84,7 @@ On its first hourly run, the booking sync only notes the bookings already in the
 npm test
 ```
 
-This runs 18 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, booking sync, and the one-off Zoho setup.
+This runs 22 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, one open deal per client, personal email addresses, the email's links and advice, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, booking sync, and the one-off Zoho setup.
 
 **Live, before switching the form on for everyone:**
 
