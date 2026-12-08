@@ -1,0 +1,3 @@
+# Keep the lead Worker source out of the published site.
+exclude:
+  - worker

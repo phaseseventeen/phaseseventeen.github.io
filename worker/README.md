@@ -1,0 +1,117 @@
+# Phase17 lead Worker
+
+One small Cloudflare Worker (free plan). It runs everything the static site can't do itself:
+
+- **`POST /lead`**: the scorecard's optional "Email me my result" form posts here. The Worker checks the request, logs the lead in the Notion CRM, then sends the instant reply from hello@phaseseventeen.com through the Zoho Mail API.
+- **Hourly cron**: reads new appointment bookings from Zoho Calendar and logs each one in Notion as a Discovery deal. Bookings get no auto-reply.
+
+Nothing here costs money. The Workers free plan allows 100,000 requests a day. Turnstile and KV are also free.
+
+## What it does with a submission
+
+1. **Checks.** The Origin must be `https://phaseseventeen.com`, the body must be JSON under 8 KB, the hidden `website` honeypot field must be empty, there can be no more than 5 submissions per IP per hour, and the Turnstile token must verify. A filled honeypot gets a normal-looking success response and creates nothing.
+2. **Validation.** The email format must be valid, every string must be under 500 characters, the score must be a whole number from 0 to 24, the band must be one of the three band names and must match the score, and the weakest area must be Ownership, Workflows, Adoption, Value or None.
+3. **Notion first.**
+   - **New email:** creates a Contact (Name, Email, Role, and Notes reading `Scorecard 12/24, Pockets of value, weakest: Ownership, 2026-12-08`). It finds the Client by company name or creates one with Status set to Prospect, then links them. It also creates a Deal named `[Company]: inbound` with Stage Lead, Offer AI Implementation Diagnostic, Source Scorecard, Client linked, and Follow-up due set to 2 working days later. Working days skip weekends and England bank holidays for 2026–27, which are listed in `src/util.js`.
+   - **Known email:** nothing is duplicated. The new line is added to the contact's Notes, and an Update ("Scorecard taken again") goes on the existing client.
+   - If there is no company, the Client is named after the email domain. For Gmail and other personal addresses, it uses the person's name instead.
+   - If Notion fails, the visitor is told it didn't go through and is given hello@ instead.
+4. **Then the email.** The copy is from the brief and varies by band. The Shortlist PDF is linked, not attached. The call link is phaseseventeen.com/book, and the email ends with Charles's standard signature. If sending fails, the visitor still sees success, and an Update reading "Auto-reply failed, send manually" goes on the client in Notion.
+
+## One-off setup (about 45 minutes)
+
+You need Node 18 or later. Run every command from this `worker/` folder.
+
+```sh
+npm install
+npx wrangler login               # opens Cloudflare in the browser
+npx wrangler kv namespace create LEADS_KV
+```
+
+Paste the KV `id` it prints into `wrangler.toml`, in place of `REPLACE_WITH_KV_NAMESPACE_ID`.
+
+### 1. Notion integration
+
+1. Go to notion.so/profile/integrations, create a new **internal** integration in the Phase17 workspace, and copy its secret.
+2. Open each of **Clients, Contacts, Deals and Updates**, then go to ••• → Connections and add the integration.
+3. `npx wrangler secret put NOTION_TOKEN` and paste the secret.
+
+The data source IDs are already in `wrangler.toml`.
+
+### 2. Zoho self-client (EU data centre)
+
+1. Go to **api-console.zoho.eu** → Add Client → **Self Client**. Copy the Client ID and Client Secret.
+2. In the Generate Code tab, enter this scope, set the duration to 10 minutes, and generate:
+   `ZohoMail.messages.CREATE,ZohoMail.accounts.READ,ZohoCalendar.calendar.READ,ZohoCalendar.event.READ`
+3. Swap the code for a refresh token within 10 minutes:
+   ```sh
+   curl -X POST "https://accounts.zoho.eu/oauth/v2/token" \
+     -d grant_type=authorization_code -d client_id=CLIENT_ID -d client_secret=CLIENT_SECRET -d code=CODE
+   ```
+   Keep the `refresh_token` from the reply. The `access_token` is used in the next two steps.
+4. Find the Mail account ID (`accountId`) for hello@:
+   ```sh
+   curl -H "Authorization: Zoho-oauthtoken ACCESS_TOKEN" https://mail.zoho.eu/api/accounts
+   ```
+5. Find the calendar that appointment bookings land in. Copy its `uid` into `ZOHO_BOOKING_CALENDAR_UID` in `wrangler.toml`:
+   ```sh
+   curl -H "Authorization: Zoho-oauthtoken ACCESS_TOKEN" https://calendar.zoho.eu/api/v1/calendars
+   ```
+   If that calendar also has other events, put text that only booking titles contain into `BOOKING_TITLE_MATCH`, for example `20-minute`.
+6. Store the secrets:
+   ```sh
+   npx wrangler secret put ZOHO_CLIENT_ID
+   npx wrangler secret put ZOHO_CLIENT_SECRET
+   npx wrangler secret put ZOHO_REFRESH_TOKEN
+   npx wrangler secret put ZOHO_ACCOUNT_ID
+   ```
+
+The sender is hello@phaseseventeen.com. Before going live, send one test and check that the message headers show **SPF pass** and **DKIM pass**.
+
+### 3. Turnstile
+
+1. In the Cloudflare dashboard, go to Turnstile → Add widget. Name it "Phase17 scorecard", add the hostname `phaseseventeen.com`, and choose Managed mode.
+2. `npx wrangler secret put TURNSTILE_SECRET` and paste the **secret key**.
+3. Put the **site key** into `scorecard/index.html` as `TURNSTILE_SITEKEY`.
+
+### 4. Deploy
+
+```sh
+npx wrangler deploy
+```
+
+Wrangler prints the Worker's address, for example `https://phase17-lead.<your-subdomain>.workers.dev`. Put that address plus `/lead` into `scorecard/index.html` as `LEAD_ENDPOINT`. The email form on the scorecard stays hidden until both `LEAD_ENDPOINT` and `TURNSTILE_SITEKEY` are set.
+
+The Worker uses its workers.dev address, so no DNS change is needed. Moving it to an address such as `api.phaseseventeen.com` later would be a DNS change.
+
+### Bookings: first run
+
+On its first hourly run, the booking sync only notes the bookings already in the calendar and logs none of them, so past calls aren't imported. From then on, each new booking creates or updates the Contact and creates a Deal at Stage Discovery with Source Call booking, once only. A booking from an email already in Notion adds an Update ("Call booked") on that client instead.
+
+## Testing
+
+**Offline (no accounts needed):**
+
+```sh
+npm test
+```
+
+This runs 13 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, and booking sync.
+
+**Live, before switching the form on for everyone:**
+
+1. Take the scorecard three times with your own email, aiming for 0–8, 9–16 and 17–24. Each time, check that the right reply arrives and that a Contact, Client and Deal (with Source and Follow-up due set) appear in Notion. The second and third tries should add Updates instead of new records.
+2. **Spam test:** this request should return 403 and create nothing:
+   ```sh
+   curl -i -X POST https://phase17-lead.<sub>.workers.dev/lead -H "Origin: https://example.com" -H "Content-Type: application/json" -d '{}'
+   ```
+3. **Failed-email test:** set a wrong `ZOHO_ACCOUNT_ID` with `wrangler secret put`, submit once, check that the "Auto-reply failed, send manually" Update appears, then put the right ID back.
+4. **Booking test:** book a slot on the booking page with a test email. Within the hour, a Discovery deal should appear once, and only once.
+
+Watch the logs while testing with `npx wrangler tail`.
+
+## Keeping it tidy
+
+- **Retention:** the privacy notice promises scorecard emails are kept for 12 months. Once a month, delete Contacts whose Notes start with "Scorecard" and are more than 12 months old, if no deal progressed. The Worker does not delete anything.
+- **Secrets** (`NOTION_TOKEN`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_ACCOUNT_ID`, `TURNSTILE_SECRET`) are only ever stored with `wrangler secret put`. They are never stored in this repo.
+- **Bank holidays:** add 2028 to `BANK_HOLIDAYS` in `src/util.js` at the end of 2027.
