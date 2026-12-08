@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample AI Implementation Diagnostic · Phase17</title>
+<meta name="description" content="An illustrative Phase17 AI Implementation Diagnostic report for a fictional 180-person B2B software company.">
+<link rel="canonical" href="https://phaseseventeen.com/resources/sample-diagnostic/">
+<meta property="og:title" content="Sample AI Implementation Diagnostic · Phase17">
+<meta property="og:description" content="An illustrative Phase17 AI Implementation Diagnostic report for a fictional 180-person B2B software company.">
+<meta property="og:url" content="https://phaseseventeen.com/resources/sample-diagnostic/">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://phaseseventeen.com/hero-workshop.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one working sheet per page. A short brief on top, the tool itself on a white
+   sheet with ruled rows, editable in place, and a dark strip at the foot that points to the call. */
+:root{color-scheme:light;--paper:#F6F5F1;--paper-2:#EFEDE6;--card:#FFFFFF;--ink:#15201A;--ink-2:#3A443E;--ink-3:#4A544E;--line:#D9D6CC;--green:#1F4D3F;--deep:#17261F;--accent:#D4F36B;--warn:#F4A58A;
+--display:'Newsreader',Georgia,'Times New Roman',serif;--body:'Hanken Grotesk',ui-sans-serif,'Helvetica Neue',Arial,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--ink)}h1,h2,h3{text-wrap:balance;margin:0}p{margin:0;text-wrap:pretty}
+.wrap{max-width:860px;margin:0 auto;padding:0 20px}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+header.top{border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:16px;padding-bottom:16px;flex-wrap:wrap}
+.mark{font-family:var(--display);font-size:26px;font-weight:600;letter-spacing:-.02em;text-decoration:none;color:var(--ink);display:inline-flex;align-items:baseline}
+.mark span{font-family:var(--mono);font-size:20px;font-weight:500;background:var(--accent);padding:0 5px;margin-left:3px;border-radius:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;font:inherit;font-weight:600;font-size:15px;text-decoration:none;cursor:pointer;border:1.5px solid var(--ink);background:var(--ink);color:var(--paper)}
+.btn.ghost{background:transparent;color:var(--ink)}.btn.lime{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.hero{padding:40px 0 24px;display:flex;flex-direction:column;gap:16px}
+.hero h1{font-family:var(--display);font-weight:500;font-size:clamp(34px,7vw,54px);line-height:1.04;letter-spacing:-.025em}
+.hero p{font-size:18.5px;color:var(--ink-2);max-width:36em}
+.meta{display:flex;gap:8px 22px;flex-wrap:wrap;font-size:14.5px;color:var(--ink-3);padding:0;margin:0;list-style:none}
+.meta b{color:var(--ink);font-weight:600}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 0 18px}
+.tools .note{font-size:14px;color:var(--ink-3)}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px 22px;display:flex;flex-direction:column;gap:22px;margin-bottom:22px}
+.sheet h2{font-family:var(--display);font-weight:500;font-size:27px;line-height:1.1}
+.sheet h3{font-size:17px;font-weight:700}
+.sec{display:flex;flex-direction:column;gap:12px}
+.lab{font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.eg{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);border:1px dashed #BDB9AD;border-radius:3px;padding:2px 7px;vertical-align:middle}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:15px;min-width:560px}
+table.t th{text-align:left;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:500;padding:8px 10px;border-bottom:1.5px solid var(--ink);vertical-align:bottom}
+table.t td{padding:10px;border-bottom:1px solid #E2DFD6;vertical-align:top}
+table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.t tr.tot td{border-top:1.5px solid var(--ink);border-bottom:none;font-weight:700}
+[data-e]{border-radius:3px;outline:none;transition:background .12s}
+[data-e]:hover{background:#F3F8DD}[data-e]:focus{background:#EAF5BF}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
+.box{border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:8px;background:var(--card);min-width:0}
+.box.tint{background:var(--paper-2)}.box.dark{background:var(--deep);color:var(--paper);border-color:var(--deep)}
+.box.dark .lab{color:var(--accent)}.box.dark p{color:#C9D1CB}
+.big{font-family:var(--display);font-size:40px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+ol.steps,ul.plain{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+ol.steps{counter-reset:s}ol.steps>li{counter-increment:s;display:grid;grid-template-columns:38px 1fr;gap:4px 10px}
+ol.steps>li::before{content:counter(s);font-family:var(--display);font-size:30px;line-height:1;color:var(--green)}
+ol.steps>li>*{grid-column:2}ol.steps>li>b{font-size:16.5px}
+ul.tick li{padding-left:22px;position:relative}ul.tick li::before{content:"";position:absolute;left:2px;top:.55em;width:9px;height:9px;border:1.5px solid var(--green);border-radius:2px}
+.muted{color:var(--ink-3);font-size:14.5px}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--paper-2);border:1px solid var(--line);white-space:nowrap}
+.pill.go{background:var(--accent);border-color:var(--accent)}.pill.warn{background:var(--warn);border-color:var(--warn)}.pill.deep{background:var(--deep);border-color:var(--deep);color:var(--paper)}
+input.in,select.in{font:inherit;font-size:15px;color:var(--ink);border:1.5px solid #BDB9AD;border-radius:6px;background:var(--card);min-height:40px;padding:0 10px;width:100%}
+input.in.n{text-align:right;font-variant-numeric:tabular-nums}
+.cta{background:var(--deep);color:var(--paper);border-radius:10px;padding:26px 22px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;margin:8px 0 40px}
+.cta h2{font-family:var(--display);font-weight:500;font-size:26px;line-height:1.12;max-width:20em}.cta p{color:#C9D1CB;font-size:15.5px;max-width:34em;margin-top:6px}
+footer{border-top:1px solid var(--line);padding:22px 0 34px;font-size:13px;color:var(--ink-3)}
+footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.src{font-size:13.5px;color:var(--ink-3)}.src a{color:var(--green)}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+.stamp{border:1.5px dashed #BDB9AD;border-radius:6px;padding:12px 14px;font-size:14.5px;color:var(--ink-3);background:var(--paper-2)}</style>
+</head>
+<body data-page="sample-diagnostic">
+<header class="top"><div class="wrap">
+<a class="mark" href="https://phaseseventeen.com" aria-label="Phase17 home">Phase<span>17</span></a>
+<a class="btn ghost" href="https://calendar.zoho.eu/zc/view/slot-booking/0801123e7457e416802c2abec597a90d0000062b06a9f4367fefea8b1aedb92f02148358d4b0aa084405db805307aa81cc22b4b4b2e61432861e9a7c78dae61beec0">Book a 20-minute call</a>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<span class="eyebrow">Phase17 toolkit · Sample report</span>
+<h1>What two weeks of Diagnostic produces.</h1>
+<p>This is a sample report for a fictional company. The business, the people and every figure, including the AI prices, are invented to show the shape and depth of the output. A real Diagnostic uses your workflows, your tools and your numbers.</p>
+<ul class="meta"><li><b>Sample, not a client</b></li><li>Fictional company: Calder Rowe Software</li><li>180 staff · B2B software for freight forwarders</li></ul>
+<p><a class="btn ghost" href="/assets/resources/Phase17-Sample-AI-Implementation-Diagnostic.pdf" download>Download PDF</a> <a href="/resources/" style="margin-left:12px;font-size:15px">All resources</a></p>
+</section>
+
+<div id="sheet">
+
+<div class="sheet">
+ <p class="stamp"><b>Illustrative sample.</b> Calder Rowe Software does not exist. Figures are invented and rounded. They show how findings are sized and reported, and are not benchmarks.</p>
+ <div class="sec"><span class="lab">1 · Summary for the Managing Director</span>
+ <h2>Three workflows would let you reply to customers four times faster and absorb next year's growth with the team you have. None has an owner yet.</h2>
+ <div class="grid3">
+  <div class="box tint"><span class="lab">Seats in weekly use</span><span class="big">38%</span><p class="muted">46 of 120 Copilot seats</p></div>
+  <div class="box tint"><span class="lab">Idle licence spend</span><span class="big">£22k</span><p class="muted">a year, at current seat prices</p></div>
+  <div class="box dark"><span class="lab">Net value a year</span><span class="big">£116k</span><p>after AI usage and upkeep. £136k gross. Pays back its set-up cost in about three months.</p></div>
+ </div>
+ <p>Use is concentrated in Product and Marketing. Support, Customer Success and Sales, where most repeatable work sits, use the tools least. Two pilots ran in 2026. Both worked in the demo and neither changed how work is done, because nobody was asked to own the change after the pilot ended.</p>
+ </div>
+</div>
+
+<div class="sheet">
+ <div class="sec"><span class="lab">2 · What we looked at</span>
+ <div class="grid2">
+  <div class="box"><h3>How we worked</h3><ul class="plain tick"><li>14 conversations with the people who do the work, across six teams</li><li>Licence, usage and billing reports for both AI tools</li><li>Walk-throughs of nine candidate workflows, timed where possible</li><li>Review of the two earlier pilots</li></ul></div>
+  <div class="box"><h3>Tools already in place</h3><ul class="plain tick"><li>Copilot, 120 seats</li><li>ChatGPT Enterprise, 25 seats, bought by two teams separately</li><li>Help desk and CRM, both with AI features switched off</li><li>No written guidance on acceptable use</li></ul></div>
+ </div></div>
+</div>
+
+<div class="sheet">
+ <div class="sec"><span class="lab">3 · Prioritised workflow opportunities</span>
+ <div class="scroll"><table class="t"><thead><tr><th>#</th><th>Workflow</th><th>Today</th><th>After redesign</th><th class="num">Gross value a year</th><th>Effort</th><th>Proposed owner</th></tr></thead><tbody>
+ <tr><td>1</td><td><b>Support ticket triage and first response</b></td><td>1,900 tickets a month, about 11 minutes each to read, categorise and draft</td><td>AI categorises and drafts, agent approves. About 6.6 minutes each</td><td class="num">£64k</td><td><span class="pill go">Low</span></td><td>Head of Support</td></tr>
+ <tr><td>2</td><td><b>Renewal preparation packs</b></td><td>22 renewals a month, 6 hours each gathering usage, tickets and contract terms</td><td>Pack assembled from CRM and help desk, CSM reviews. 2 hours each</td><td class="num">£40k</td><td><span class="pill go">Low</span></td><td>Director of Customer Success</td></tr>
+ <tr><td>3</td><td><b>RFP and security questionnaire responses</b></td><td>6 a month, 24 hours each across Sales and Engineering</td><td>First draft from an approved answer library. 14 hours each</td><td class="num">£32k</td><td><span class="pill">Medium</span></td><td>Sales Director</td></tr>
+ <tr><td>4</td><td><b>Customer onboarding configuration</b></td><td>7 go-lives a month, 9 working days from signature to live</td><td>Configuration checklist drafted from the order form. Target 5 days</td><td class="num">Not sized</td><td><span class="pill warn">High</span></td><td>COO</td></tr>
+ <tr class="tot"><td></td><td>Workflows 1 to 3</td><td></td><td></td><td class="num">£136k</td><td></td><td></td></tr>
+ </tbody></table></div>
+ <p class="muted">Gross value is recoverable staff time at a loaded cost of £38 an hour (£45 for workflow 3), before any AI or change costs, which are in section 5. It is capacity, and becomes cash only if the time is redeployed or hiring is deferred. Workflow 4 is worth more than the others if earlier go-lives bring revenue forward, but it depends on data that is not yet clean enough to size.</p>
+ </div>
+</div>
+
+<div class="sheet">
+ <div class="sec"><span class="lab">4 · What this buys commercially</span>
+ <div class="grid3">
+  <div class="box"><h3>Capacity</h3><p>Support can handle about half as many tickets again with the current team. The two hires planned for next year can wait until volume proves the need.</p></div>
+  <div class="box"><h3>Speed</h3><p>First reply within one hour, against 4 hours 10 minutes today. RFP first drafts in a day, so Sales can bid for work it currently declines.</p></div>
+  <div class="box"><h3>Retention</h3><p>Customer Success managers spend four more hours per renewal on the account and the conversation, and four fewer assembling the pack.</p></div>
+ </div>
+ <p class="muted">Time saved is the means. These are the outcomes to hold the work to, and the ones a competitor without them will notice.</p></div>
+</div>
+
+<div class="sheet">
+ <div class="sec"><span class="lab">5 · What it costs to change and run</span>
+ <h2>Net of every cost we can estimate, the three workflows are worth about £116k a year.</h2>
+ <div class="scroll"><table class="t" style="min-width:760px"><thead><tr><th>#</th><th>Workflow</th><th class="num">Gross a year</th><th class="num">AI usage a year</th><th class="num">Upkeep a year</th><th class="num">Net a year</th><th class="num">One-off change cost</th><th class="num">Payback</th></tr></thead><tbody>
+ <tr><td>1</td><td><b>Support triage</b></td><td class="num">£63.5k</td><td class="num">£6.8k</td><td class="num">£7.9k</td><td class="num"><b>£48.8k</b></td><td class="num">£6.1k</td><td class="num">3 months</td></tr>
+ <tr><td>2</td><td><b>Renewal packs</b></td><td class="num">£40.1k</td><td class="num">£0</td><td class="num">£0.9k</td><td class="num"><b>£39.2k</b></td><td class="num">£2.6k</td><td class="num">2 months</td></tr>
+ <tr><td>3</td><td><b>RFP responses</b></td><td class="num">£32.4k</td><td class="num">£1.8k</td><td class="num">£2.2k</td><td class="num"><b>£28.4k</b></td><td class="num">£3.5k</td><td class="num">3 months</td></tr>
+ <tr class="tot"><td></td><td>Workflows 1 to 3</td><td class="num">£136.1k</td><td class="num">£8.6k</td><td class="num">£11.0k</td><td class="num">£116.4k</td><td class="num">£12.2k</td><td class="num">About 3 months</td></tr>
+ </tbody></table></div>
+ <div class="grid2">
+  <div class="box"><h3>What the costs are</h3><ul class="plain tick">
+   <li><b>AI usage.</b> Workflow 1 runs an agent on every ticket, billed by use: about £0.30 a ticket. Workflow 2 runs inside existing Copilot seats at no extra charge. Workflow 3 uses advanced models, about £25 an RFP.</li>
+   <li><b>Upkeep.</b> Knowledge base owner, 4 hours a week. Pack template, 2 hours a month. Answer library, 4 hours a month.</li>
+   <li><b>One-off change.</b> Staff training (6 hours per support agent, 4 per CSM, 3 per bid writer), three weeks of slower support output while people adjust, set-up and data connection time, and building the RFP answer library.</li>
+  </ul></div>
+  <div class="box"><h3>How sure we are</h3><ul class="plain tick">
+   <li><b>Usage is a range.</b> At the low and high ends of likely usage, the three workflows are worth £106.5k to £120.9k a year net.</li>
+   <li><b>Benefits build up.</b> We assume a third of the gain in month one, two thirds in month two, and the full gain from month three. Year one, after every one-off cost including this Diagnostic, is worth about £91.1k.</li>
+   <li><b>Fees.</b> The payback includes this Diagnostic (£3.5k). It excludes Embedded Implementation, which is scoped separately: add its fee if you use it.</li>
+  </ul></div>
+ </div>
+ <div class="box tint"><span class="lab">Two ways to read it</span><p><b>Incremental:</b> you already pay for the seats, so the decision to redesign these workflows is worth £116.4k a year net. <b>Total:</b> after all AI spend including the £42k of seats, AI is worth about £74.4k a year to the business today. Both are true. Use the first to decide on the change and the second to judge whether AI as a whole pays its way.</p></div>
+ <p class="muted">Per ticket in workflow 1: staff time falls from £6.97 to £4.18, a saving of £2.79. AI usage (about £0.30) and upkeep (about £0.35) leave about £2.14 a ticket. If usage ever cost more than £2.44 a ticket, this workflow would lose money. That is the number to watch.</p>
+ </div>
+</div>
+
+<div class="sheet">
+ <div class="sec"><span class="lab">6 · What is in the way</span>
+ <div class="grid2">
+  <div class="box"><h3>No owner</h3><p>IT owns the licences. Nobody in the business is accountable for what the tools were bought to change.</p></div>
+  <div class="box"><h3>No baseline</h3><p>None of the nine workflows had a recorded time or cost, so earlier pilots could not show a result.</p></div>
+  <div class="box"><h3>Features switched off</h3><p>The help desk and CRM both include AI features that fit workflows 1 and 2. They were disabled at rollout and never revisited.</p></div>
+  <div class="box"><h3>No rules</h3><p>Staff are unsure what customer data may go into which tool, so careful people do not use them at all.</p></div>
+ </div></div>
+</div>
+
+<div class="sheet">
+ <div class="sec"><span class="lab">7 · Recommended roadmap</span>
+ <div class="scroll"><table class="t"><thead><tr><th>When</th><th>What happens</th><th>Who</th><th>Done when</th></tr></thead><tbody>
+ <tr><td>Weeks 1–2</td><td>Name the three owners. Publish one page of use rules. Record baselines for workflows 1 and 2. Set a monthly AI usage budget for each workflow.</td><td>COO</td><td>Owners, baselines and usage budgets are written down</td></tr>
+ <tr><td>Weeks 3–6</td><td>Redesign and run workflow 1 with one support pod, then all pods.</td><td>Head of Support</td><td>Handling time under 7 minutes for four weeks running</td></tr>
+ <tr><td>Weeks 4–8</td><td>Redesign and run workflow 2 for all renewals due in the period.</td><td>Director of CS</td><td>Pack time under 2.5 hours, CSMs still trust the pack</td></tr>
+ <tr><td>Weeks 6–10</td><td>Build the approved answer library, then start workflow 3.</td><td>Sales Director</td><td>First draft ready within one working day</td></tr>
+ <tr><td>Week 8</td><td>Reassign or release idle seats. Decide on the second AI tool.</td><td>Head of IT</td><td>Seats in weekly use above 70%</td></tr>
+ <tr><td>Week 12</td><td>Report net results to the owners and investors on one page, with actual AI usage against budget. Decide whether to size workflow 4.</td><td>MD</td><td>Leadership sees what changed and what it cost</td></tr>
+ </tbody></table></div>
+ <p>This roadmap can be run by your own team. Phase17's Embedded Implementation covers weeks 3 to 10 if you want the redesign, configuration and staff support done alongside you.</p>
+ </div>
+</div>
+
+</div>
+<section class="cta"><div><h2>Your version of this takes two weeks.</h2><p>Fixed price, from £3,500. It starts with a 20-minute call to check the fit.</p></div>
+<a class="btn lime" href="https://calendar.zoho.eu/zc/view/slot-booking/0801123e7457e416802c2abec597a90d0000062b06a9f4367fefea8b1aedb92f02148358d4b0aa084405db805307aa81cc22b4b4b2e61432861e9a7c78dae61beec0">Book a 20-minute call</a></section>
+</main>
+<footer><div class="wrap"><span>© 2026 Phase17 Ltd</span><span>phaseseventeen.com · hello@phaseseventeen.com</span></div></footer>
+<script></script>
+<script>
+(function(){
+  var KEY='p17-'+document.body.getAttribute('data-page');
+  var els=[].slice.call(document.querySelectorAll('[data-e]'));
+  var orig=els.map(function(e){return e.innerHTML;});
+  var saved=null;try{saved=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+  els.forEach(function(e,i){
+    e.setAttribute('contenteditable','true');e.setAttribute('spellcheck','true');
+    if(saved&&typeof saved[i]==='string'&&saved.length===els.length)e.textContent=saved[i];
+    e.addEventListener('input',function(){try{localStorage.setItem(KEY,JSON.stringify(els.map(function(x){return x.innerText;})));}catch(err){}});
+  });
+  var note=document.getElementById('note');
+  function say(t){if(note)note.textContent=t;}
+  var c=document.getElementById('copy');
+  if(c)c.addEventListener('click',function(){
+    var t=document.getElementById('sheet').innerText.replace(/\n{3,}/g,'\n\n');
+    try{navigator.clipboard.writeText(t).then(function(){say('Copied. Paste it into a doc or email.');},function(){say('Copy was blocked. Select the text to copy it.');});}
+    catch(err){say('Copy was blocked. Select the text to copy it.');}
+  });
+  var r=document.getElementById('reset');
+  if(r)r.addEventListener('click',function(){
+    els.forEach(function(e,i){e.innerHTML=orig[i];});
+    try{localStorage.removeItem(KEY);}catch(err){}
+    if(window.P17reset)window.P17reset();
+    say('Back to the example.');
+  });
+})();
+</script>
+</body>
+</html>
