@@ -25,6 +25,8 @@ export function clean(v) {
 export function validateLead(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Invalid request.' };
   for (const [k, v] of Object.entries(body)) {
+    // Turnstile tokens run to about 2,000 characters; they are checked by Cloudflare, not here.
+    if (k === 'turnstileToken') continue;
     if (typeof v === 'string' && v.length > MAX_LEN) return { ok: false, error: `Field ${k} is too long.` };
   }
   const source = body.source === 'contact' ? 'contact' : body.source === 'scorecard' ? 'scorecard' : null;
