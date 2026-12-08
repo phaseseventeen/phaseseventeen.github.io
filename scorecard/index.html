@@ -27,6 +27,7 @@
   --mono:'JetBrains Mono', ui-monospace, Menlo, monospace;
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.55;-webkit-font-smoothing:antialiased}
 a{color:var(--ink)}
@@ -55,10 +56,10 @@ header.top .wrap{display:flex;align-items:center;justify-content:space-between;g
 .group-head .n{font-family:var(--display);font-size:40px;line-height:1;color:var(--green)}
 .group-head h2{font-size:22px;font-weight:700}
 .group-head .sub{margin-left:auto;font-family:var(--mono);font-size:13px;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.q{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin:0;display:flex;flex-direction:column;gap:14px;min-width:0}
-.q legend{float:left;width:100%;padding:0;font-size:17px;font-weight:500;line-height:1.45;display:flex;gap:10px}
-.q legend .qn{font-family:var(--mono);font-size:13px;color:var(--ink-3);padding-top:3px;min-width:1.6em}
-.opts{clear:both;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.q{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin:0;display:flex;flex-direction:column;gap:14px;min-width:0;scroll-margin-top:16px}
+.q .qt{margin:0;font-size:17px;font-weight:500;line-height:1.45;display:flex;gap:10px}
+.q .qt .qn{font-family:var(--mono);font-size:13px;color:var(--ink-3);padding-top:3px;min-width:1.6em;flex:none}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .opts label{position:relative;display:flex}
 .opts input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .opts span{flex:1;display:flex;align-items:center;justify-content:center;min-height:46px;border:1.5px solid #BDB9AD;border-radius:999px;font-weight:600;font-size:15px;color:var(--ink-2);background:var(--card);transition:background .12s,color .12s,border-color .12s}
@@ -91,6 +92,13 @@ header.top .wrap{display:flex;align-items:center;justify-content:space-between;g
 .mailme label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#C9D1CB}
 .mailme input{font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:1.5px solid transparent;border-radius:6px;min-height:44px;padding:0 12px;width:100%}
 .mailme input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mailme input:-webkit-autofill,.mailme input:-webkit-autofill:hover,.mailme input:-webkit-autofill:focus,.mailme input:autofill{-webkit-box-shadow:0 0 0 1000px var(--paper) inset;box-shadow:0 0 0 1000px var(--paper) inset;-webkit-text-fill-color:var(--ink);caret-color:var(--ink);transition:background-color 600000s 0s}
+.mailme .sent{font-size:15px;color:var(--paper)}
+.mailme .sent b{font-weight:600}
+.mailme .sent button{font:inherit;color:var(--accent);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+.pending{display:flex;flex-direction:column;gap:6px}
+.pending .big{font-family:var(--display);font-size:28px;line-height:1.1;font-weight:500}
+.pending a{color:var(--accent);font-weight:600;align-self:flex-start}
 .mailme .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .mailme .small{font-size:13px;color:#C9D1CB}.mailme .small a{color:#C9D1CB}
 .mailme .status{font-size:14px;min-height:1.4em;color:var(--accent)}
@@ -131,7 +139,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
     <p>Twelve statements about ownership, workflows, adoption and value. Answer for your business as it runs today and you get a score out of 24 and the one area to fix first.</p>
     <ul class="how">
       <li><b>10 minutes</b></li>
-      <li><b>No email needed</b></li>
+      <li><b>Email optional</b></li>
       <li>For MDs and operations leaders at mid-sized businesses</li>
     </ul>
   </section>
@@ -140,12 +148,16 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
   <section class="result" aria-live="polite" id="result">
     <span class="eyebrow" id="progress">0 of 12 answered</span>
-    <div class="score-row">
-      <div class="score"><span id="total">0</span><small> / 24</small></div>
-      <div class="band" id="band">Your score builds as you answer</div>
+    <div class="pending" id="pending">
+      <p class="big">Answer all twelve to see your score</p>
+      <a href="#" id="jump">Jump to next unanswered</a>
     </div>
-    <p id="reading">Answer all twelve to see what your score means and where to start.</p>
-    <div class="bars" id="bars"></div>
+    <div class="score-row" id="score-row" hidden>
+      <div class="score"><span id="total">0</span><small> / 24</small></div>
+      <div class="band" id="band"></div>
+    </div>
+    <p id="reading" hidden></p>
+    <div class="bars" id="bars" hidden></div>
     <div class="next" id="next" hidden>
       <h3 id="next-h"></h3>
       <p id="next-p"></p>
@@ -153,7 +165,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
     </div>
     <div class="actions">
       <a class="btn lime" href="https://calendar.zoho.eu/zc/view/slot-booking/0801123e7457e416802c2abec597a90d0000062b06a9f4367fefea8b1aedb92f02148358d4b0aa084405db805307aa81cc22b4b4b2e61432861e9a7c78dae61beec0">Talk it through in 20 minutes</a>
-      <button class="btn ghost" type="button" id="copy">Copy my results</button>
+      <button class="btn ghost" type="button" id="copy" hidden>Copy my results</button>
       <button class="btn ghost" type="button" id="reset">Start again</button>
     </div>
     <div class="note" id="note" role="status"></div>
@@ -172,6 +184,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
       <p class="status" id="mailme-status" role="status"></p>
       <p class="small">We use your email to send your result and to follow up once. No mailing list. <a href="/privacy.html">Privacy notice</a></p>
     </form>
+    <div class="mailme" id="mailme-sent" hidden>
+      <p class="sent" role="status">Sent to <b id="sent-to"></b>. Not you? <button type="button" id="send-again">Send to a different address</button></p>
+    </div>
   </section>
 
   <section class="bands">
@@ -226,11 +241,11 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   GROUPS.forEach(function(g, gi){
     html += '<section class="group"><div class="group-head"><span class="n">' + (gi+1) + '</span><h2>' + g.key + '</h2><span class="sub" id="sub' + gi + '">0 / 6</span></div>';
     g.qs.forEach(function(q){
-      html += '<fieldset class="q"><legend><span class="qn">' + (n+1) + '</span><span>' + q + '</span></legend><div class="opts">';
+      html += '<div class="q" id="q' + n + '" role="radiogroup" aria-labelledby="qt' + n + '"><p class="qt" id="qt' + n + '"><span class="qn">' + (n+1) + '</span><span>' + q + '</span></p><div class="opts">';
       LABELS.forEach(function(l, v){
         html += '<label><input type="radio" id="q' + n + 'v' + v + '" name="q' + n + '" value="' + v + '"' + (answers[n] === v ? ' checked' : '') + '><span>' + l + '</span></label>';
       });
-      html += '</div></fieldset>';
+      html += '</div></div>';
       n++;
     });
     html += '</section>';
@@ -256,8 +271,14 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
   function render(){
     var r = summary();
+    var complete = r.done === 12;
     $('total').textContent = r.total;
     $('progress').textContent = r.done + ' of 12 answered';
+    $('pending').hidden = complete;
+    $('score-row').hidden = !complete;
+    $('reading').hidden = !complete;
+    $('bars').hidden = !complete;
+    $('copy').hidden = !complete;
     r.subs.forEach(function(v, i){
       $('sub' + i).textContent = v + ' / 6';
       var b = $('bar' + i);
@@ -277,8 +298,6 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
         $('next-p').textContent = GROUPS[r.low].fix[1];
       }
     } else {
-      $('band').textContent = 'Your score builds as you answer';
-      $('reading').textContent = 'Answer all twelve to see what your score means and where to start.';
       $('next').hidden = true;
     }
   }
@@ -300,11 +319,19 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
     render();
   }
   $('reset').addEventListener('click', function(){ clearAll(); form.scrollIntoView({block:'start'}); });
+  $('jump').addEventListener('click', function(e){
+    e.preventDefault();
+    var i = answers.indexOf(null); if (i < 0) return;
+    var q = $('q' + i);
+    q.scrollIntoView({block:'start', behavior:'smooth'});
+    var first = q.querySelector('input'); if (first) first.focus({preventScroll:true});
+  });
   // Coming back with the browser's Back button can restore an old page; start it blank too.
   window.addEventListener('pageshow', function(e){ if (e.persisted) clearAll(); });
 
   $('copy').addEventListener('click', function(){
     var r = summary();
+    if (r.done !== 12) return;
     var text = 'AI Value Gap Scorecard (Phase17)\n' +
       'Score: ' + r.total + ' / 24' + (r.done === 12 ? ' · ' + r.band[0] : ' (' + r.done + ' of 12 answered)') + '\n' +
       GROUPS.map(function(g, i){ return g.key + ': ' + r.subs[i] + '/6'; }).join('\n') +
@@ -322,42 +349,86 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   // Optional result email. Hidden until the Worker endpoint and Turnstile site key are set.
   var LEAD_ENDPOINT = 'https://phase17-lead.charles-nasomogiafo.workers.dev/lead';
   var TURNSTILE_SITEKEY = '0x4AAAAAAGmIEbIdqOAEWhzq';
-  var mailme = $('mailme'), tsLoaded = false, tsWidget = null, sent = false;
+  var mailme = $('mailme'), sentBox = $('mailme-sent'), tsLoaded = false, tsWidget = null, sent = false;
+  var SPAM_MSG = 'The spam check expired. Tick it again, then send.';
+  // (Re)draw the Turnstile check. Called whenever the form is shown, and after every send,
+  // because each token works once and a widget drawn while hidden can come back empty.
+  function freshCheck(){
+    if (!window.turnstile) return;
+    if (tsWidget !== null){ try { window.turnstile.remove(tsWidget); } catch(e){} tsWidget = null; }
+    $('ts').innerHTML = '';
+    tsWidget = window.turnstile.render('#ts', {
+      sitekey: TURNSTILE_SITEKEY, theme: 'dark', size: 'flexible',
+      'expired-callback': function(){ try { window.turnstile.reset(tsWidget); } catch(e){} }
+    });
+  }
   function showMailme(){
-    if (!LEAD_ENDPOINT || !TURNSTILE_SITEKEY || sent) return;
+    if (!LEAD_ENDPOINT || !TURNSTILE_SITEKEY) return;
     var done = summary().done === 12;
+    if (sent){ mailme.hidden = true; sentBox.hidden = !done; return; }
+    var wasHidden = mailme.hidden;
     mailme.hidden = !done;
-    if (done && !tsLoaded){
+    sentBox.hidden = true;
+    if (!done) return;
+    if (!tsLoaded){
       tsLoaded = true;
-      window.p17TurnstileReady = function(){ tsWidget = window.turnstile.render('#ts', {sitekey: TURNSTILE_SITEKEY, theme: 'dark', size: 'flexible'}); };
+      window.p17TurnstileReady = freshCheck;
       var sc = document.createElement('script');
       sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=p17TurnstileReady&render=explicit';
       sc.async = true; sc.defer = true;
       document.head.appendChild(sc);
+    } else if (wasHidden || tsWidget === null){
+      freshCheck();
     }
   }
+  function openForm(clearEmail){
+    sent = false;
+    var f = mailme.elements;
+    [].forEach.call(mailme.querySelectorAll('input'), function(i){ i.disabled = false; });
+    if (clearEmail) f.email.value = '';
+    $('mailme-btn').disabled = false;
+    $('mailme-status').className = 'status'; $('mailme-status').textContent = '';
+    mailme.hidden = true;
+    showMailme();
+  }
   form.addEventListener('change', showMailme);
-  $('reset').addEventListener('click', function(){ mailme.hidden = true; });
+  $('reset').addEventListener('click', function(){ openForm(false); });
+  $('send-again').addEventListener('click', function(){ openForm(true); mailme.elements.email.focus(); });
   mailme.addEventListener('submit', function(e){
     e.preventDefault();
     var st = $('mailme-status'), btn = $('mailme-btn'), f = mailme.elements, r = summary();
     st.className = 'status';
+    if (r.done !== 12){ st.className = 'status err'; st.textContent = 'Answer all twelve questions first.'; return; }
     if (!f.email.value || !f.email.checkValidity()){ st.className = 'status err'; st.textContent = 'Please enter a valid email address.'; f.email.focus(); return; }
     var token = window.turnstile && tsWidget !== null ? window.turnstile.getResponse(tsWidget) : '';
-    if (!token){ st.className = 'status err'; st.textContent = 'Please wait a moment for the spam check, then try again.'; return; }
+    if (!token){ st.className = 'status err'; st.textContent = SPAM_MSG; if (tsWidget === null) freshCheck(); return; }
+    var email = f.email.value.trim();
     btn.disabled = true; st.textContent = 'Sending...';
+    function fail(msg){
+      btn.disabled = false; st.className = 'status err'; st.textContent = msg;
+      freshCheck();
+    }
     fetch(LEAD_ENDPOINT, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
-        source: 'scorecard', email: f.email.value.trim(), name: f.name.value.trim(), company: f.company.value.trim(), role: f.role.value.trim(),
-        website: f.website.value, score: r.total, band: r.band[0], area: r.subs[r.low] >= 5 ? 'None' : GROUPS[r.low].key, turnstileToken: token
+        source: 'scorecard', email: email, name: f.name.value.trim(), company: f.company.value.trim(), role: f.role.value.trim(),
+        website: f.website.value, answers: answers.slice(),
+        score: r.total, band: r.band[0], area: r.subs[r.low] >= 5 ? 'None' : GROUPS[r.low].key, turnstileToken: token
       })
     }).then(function(res){ return res.json().catch(function(){ return {}; }).then(function(d){ return {ok: res.ok && d.ok, d: d}; }); })
       .then(function(x){
-        if (x.ok){ sent = true; st.textContent = 'Sent. Check your inbox in the next few minutes.'; [].forEach.call(mailme.querySelectorAll('input'), function(i){ i.disabled = true; }); }
-        else { btn.disabled = false; st.className = 'status err'; st.textContent = (x.d && x.d.error) || "Sorry, that didn't go through. Please try again."; if (window.turnstile) window.turnstile.reset(tsWidget); }
-      }, function(){ btn.disabled = false; st.className = 'status err'; st.textContent = "Sorry, that didn't go through. Please try again."; if (window.turnstile) window.turnstile.reset(tsWidget); });
+        if (x.ok){
+          sent = true;
+          if (window.turnstile && tsWidget !== null){ try { window.turnstile.reset(tsWidget); } catch(e){} }
+          st.textContent = '';
+          $('sent-to').textContent = email;
+          mailme.hidden = true; sentBox.hidden = false;
+        } else {
+          var msg = (x.d && x.d.error) || "Sorry, that didn't go through. Please try again.";
+          fail(/spam check/i.test(msg) ? SPAM_MSG : msg);
+        }
+      }, function(){ fail("Sorry, that didn't go through. Please try again."); });
   });
 })();
 </script>

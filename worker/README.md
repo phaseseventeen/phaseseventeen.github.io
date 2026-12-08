@@ -83,7 +83,7 @@ On its first hourly run, the booking sync only notes the bookings already in the
 npm test
 ```
 
-This runs 15 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, booking sync, and the one-off Zoho setup.
+This runs 18 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, booking sync, and the one-off Zoho setup.
 
 **Live, before switching the form on for everyone:**
 
