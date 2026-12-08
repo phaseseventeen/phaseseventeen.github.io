@@ -47,7 +47,7 @@ The data source IDs are already in `wrangler.toml`.
 4. Straight away, save the code as the secret `ZOHO_GRANT_CODE`, then open `https://phase17-lead.charles-nasomogiafo.workers.dev/zoho-setup`.
    The Worker swaps the code for a refresh token (kept in KV, never shown), finds the Mail account for hello@, and lists your calendars.
    After the first success the page only says `alreadySetUp`. You can then delete `ZOHO_GRANT_CODE`.
-5. Copy the `uid` of the calendar that appointment bookings land in into `ZOHO_BOOKING_CALENDAR_UID` (a plain variable).
+5. Set `ZOHO_BOOKING_CALENDAR_UID` (a plain variable) to the `uid` of the calendar that appointment bookings land in, or to `default` to use the account's default calendar.
    If that calendar also has other events, put text that only booking titles contain into `BOOKING_TITLE_MATCH`, for example `20-minute`.
 
 `ZOHO_REFRESH_TOKEN` and `ZOHO_ACCOUNT_ID` secrets still work and take priority if set, so the manual curl route remains an option.
@@ -83,7 +83,7 @@ On its first hourly run, the booking sync only notes the bookings already in the
 npm test
 ```
 
-This runs 14 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, booking sync, and the one-off Zoho setup.
+This runs 15 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, booking sync, and the one-off Zoho setup.
 
 **Live, before switching the form on for everyone:**
 

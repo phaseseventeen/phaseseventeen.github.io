@@ -28,8 +28,8 @@ NOTION_UPDATES_DS = "4292d224-777c-813e-b122-000b630416e0"
 ZOHO_ACCOUNTS_HOST = "https://accounts.zoho.eu"
 ZOHO_MAIL_HOST = "https://mail.zoho.eu"
 ZOHO_CALENDAR_HOST = "https://calendar.zoho.eu"
-# Calendar that appointment bookings land in. Leave empty to switch the booking sync off.
-ZOHO_BOOKING_CALENDAR_UID = ""
+# Calendar that appointment bookings land in: a calendar uid, "default" for the default calendar, or empty to switch the booking sync off.
+ZOHO_BOOKING_CALENDAR_UID = "default"
 # Only events whose title contains this text count as bookings. Leave empty to take every event in that calendar.
 BOOKING_TITLE_MATCH = ""
 # Charles's own addresses, never logged as a lead from a booking.

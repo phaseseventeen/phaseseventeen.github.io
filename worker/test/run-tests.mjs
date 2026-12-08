@@ -46,7 +46,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url === 'https://mail.zoho.eu/api/accounts') {
     return ok({ data: [{ accountId: '7', primaryEmailAddress: 'other@x.com' }, { accountId: '42', primaryEmailAddress: 'hello@phaseseventeen.com' }] });
   }
-  if (url === 'https://calendar.zoho.eu/api/v1/calendars') return ok({ calendars: [{ name: 'Bookings', uid: 'cal-1', extra: 'x' }] });
+  if (url === 'https://calendar.zoho.eu/api/v1/calendars') return ok({ calendars: [{ name: 'Other', uid: 'cal-9', isdefault: false }, { name: 'Bookings', uid: 'cal-1', isdefault: true }] });
   if (url.startsWith('https://mail.zoho.eu/api/accounts/42/messages')) {
     if (mailFails) return new Response('{"status":{"code":500}}', { status: 500 });
     sent.push(body); return ok({ status: { code: 200 } });
@@ -248,7 +248,7 @@ await test('Zoho setup: grant code becomes a stored refresh token, account id is
   r = await call();
   assert.equal(r.ok, true);
   assert.equal(r.mailAccountFound, true);
-  assert.deepEqual(r.calendars, [{ name: 'Bookings', uid: 'cal-1' }]);
+  assert.deepEqual(r.calendars, [{ name: 'Other', uid: 'cal-9' }, { name: 'Bookings', uid: 'cal-1' }]);
   assert.equal(kv._m.get('zoho:refresh_token'), 'new-refresh');
   assert.equal(kv._m.get('zoho:account_id'), '42');
   r = await call();
@@ -258,6 +258,15 @@ await test('Zoho setup: grant code becomes a stored refresh token, account id is
   const { sendMail } = await import('../src/zoho.js');
   await sendMail(e, { to: 'a@b.co', subject: 's', html: 'h' });
   assert.equal(sent.length, 1);
+});
+
+await test('booking calendar "default" resolves to the default calendar and is cached', async () => {
+  const kv = makeKV();
+  const e = { ...env, LEADS_KV: kv, ZOHO_BOOKING_CALENDAR_UID: 'default' };
+  calendarEvents = [];
+  const r = await syncBookings(e);
+  assert.equal(r.firstRun, true);
+  assert.equal(kv._m.get('zoho:calendar_uid'), 'cal-1');
 });
 
 console.log(`\n${passed} tests passed`);

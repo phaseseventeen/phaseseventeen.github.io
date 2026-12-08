@@ -95,13 +95,30 @@ export async function sendMail(env, { to, subject, html }) {
 
 const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
 
+// ZOHO_BOOKING_CALENDAR_UID may be a calendar uid, or "default" to use the account's
+// default calendar (looked up once and kept in KV).
+export async function bookingCalendarUid(env, token) {
+  const v = env.ZOHO_BOOKING_CALENDAR_UID;
+  if (v !== 'default') return v;
+  const cached = env.LEADS_KV ? await env.LEADS_KV.get('zoho:calendar_uid') : null;
+  if (cached) return cached;
+  const res = await fetch(`${env.ZOHO_CALENDAR_HOST}/api/v1/calendars`, { headers: { Authorization: `Zoho-oauthtoken ${token}` } });
+  if (!res.ok) throw new Error(`Zoho Calendar list failed: ${res.status}`);
+  const cals = ((await res.json().catch(() => ({}))).calendars) || [];
+  const cal = cals.find((c) => c.isdefault === true || c.isdefault === 'true') || (cals.length === 1 ? cals[0] : null);
+  if (!cal || !cal.uid) throw new Error('No default Zoho calendar found; set ZOHO_BOOKING_CALENDAR_UID to a calendar uid.');
+  if (env.LEADS_KV) await env.LEADS_KV.put('zoho:calendar_uid', cal.uid);
+  return cal.uid;
+}
+
 // Events in the booking calendar from yesterday to 30 days ahead (Zoho allows 31 at most).
 export async function listBookingEvents(env, now = new Date()) {
   const token = await zohoAccessToken(env);
   const start = new Date(now.getTime() - 86400000);
   const end = new Date(now.getTime() + 30 * 86400000);
   const range = encodeURIComponent(JSON.stringify({ start: ymd(start), end: ymd(end) }));
-  const url = `${env.ZOHO_CALENDAR_HOST}/api/v1/calendars/${encodeURIComponent(env.ZOHO_BOOKING_CALENDAR_UID)}/events?range=${range}`;
+  const uid = await bookingCalendarUid(env, token);
+  const url = `${env.ZOHO_CALENDAR_HOST}/api/v1/calendars/${encodeURIComponent(uid)}/events?range=${range}`;
   const res = await fetch(url, { headers: { Authorization: `Zoho-oauthtoken ${token}` } });
   if (!res.ok) throw new Error(`Zoho Calendar list failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
   const data = await res.json();
