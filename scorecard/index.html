@@ -84,6 +84,17 @@ header.top .wrap{display:flex;align-items:center;justify-content:space-between;g
 .actions{display:flex;gap:10px;flex-wrap:wrap}
 .result .btn.ghost{border-color:rgba(246,245,241,.5);color:var(--paper)}
 .note{font-size:14px;color:#C9D1CB;min-height:1.4em}
+.mailme{border-top:1px solid rgba(246,245,241,.18);padding-top:18px;display:flex;flex-direction:column;gap:12px}
+.mailme h3{font-size:17px;font-weight:700}
+.mailme .opt{font-size:14px;color:#C9D1CB}
+.mailme .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px}
+.mailme label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#C9D1CB}
+.mailme input{font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:1.5px solid transparent;border-radius:6px;min-height:44px;padding:0 12px;width:100%}
+.mailme input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mailme .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.mailme .small{font-size:13px;color:#C9D1CB}.mailme .small a{color:#C9D1CB}
+.mailme .status{font-size:14px;min-height:1.4em;color:var(--accent)}
+.mailme .status.err{color:#F4A58A}
 
 .bands{padding:36px 0;display:flex;flex-direction:column;gap:16px}
 .bands h2{font-family:var(--display);font-weight:500;font-size:30px;line-height:1.1}
@@ -146,6 +157,21 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
       <button class="btn ghost" type="button" id="reset">Start again</button>
     </div>
     <div class="note" id="note" role="status"></div>
+    <form class="mailme" id="mailme" hidden novalidate>
+      <h3>Email me my result and the three-workflow shortlist.</h3>
+      <p class="opt">Optional. Your result stays on this page either way.</p>
+      <div class="fields">
+        <label>Email<input type="email" name="email" autocomplete="email" required maxlength="200"></label>
+        <label>First name (optional)<input type="text" name="name" autocomplete="given-name" maxlength="100"></label>
+        <label>Company (optional)<input type="text" name="company" autocomplete="organization" maxlength="200"></label>
+        <label>Role (optional)<input type="text" name="role" autocomplete="organization-title" maxlength="200"></label>
+      </div>
+      <div class="hp" aria-hidden="true"><label>Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div id="ts"></div>
+      <div class="actions"><button class="btn lime" type="submit" id="mailme-btn">Email me my result</button></div>
+      <p class="status" id="mailme-status" role="status"></p>
+      <p class="small">We use your email to send your result and to follow up once. No mailing list. <a href="/privacy.html">Privacy notice</a></p>
+    </form>
   </section>
 
   <section class="bands">
@@ -292,6 +318,47 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   });
 
   render();
+
+  // Optional result email. Hidden until the Worker endpoint and Turnstile site key are set.
+  var LEAD_ENDPOINT = '';
+  var TURNSTILE_SITEKEY = '';
+  var mailme = $('mailme'), tsLoaded = false, tsWidget = null, sent = false;
+  function showMailme(){
+    if (!LEAD_ENDPOINT || !TURNSTILE_SITEKEY || sent) return;
+    var done = summary().done === 12;
+    mailme.hidden = !done;
+    if (done && !tsLoaded){
+      tsLoaded = true;
+      window.p17TurnstileReady = function(){ tsWidget = window.turnstile.render('#ts', {sitekey: TURNSTILE_SITEKEY, theme: 'dark', size: 'flexible'}); };
+      var sc = document.createElement('script');
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=p17TurnstileReady&render=explicit';
+      sc.async = true; sc.defer = true;
+      document.head.appendChild(sc);
+    }
+  }
+  form.addEventListener('change', showMailme);
+  $('reset').addEventListener('click', function(){ mailme.hidden = true; });
+  mailme.addEventListener('submit', function(e){
+    e.preventDefault();
+    var st = $('mailme-status'), btn = $('mailme-btn'), f = mailme.elements, r = summary();
+    st.className = 'status';
+    if (!f.email.value || !f.email.checkValidity()){ st.className = 'status err'; st.textContent = 'Please enter a valid email address.'; f.email.focus(); return; }
+    var token = window.turnstile && tsWidget !== null ? window.turnstile.getResponse(tsWidget) : '';
+    if (!token){ st.className = 'status err'; st.textContent = 'Please wait a moment for the spam check, then try again.'; return; }
+    btn.disabled = true; st.textContent = 'Sending...';
+    fetch(LEAD_ENDPOINT, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        source: 'scorecard', email: f.email.value.trim(), name: f.name.value.trim(), company: f.company.value.trim(), role: f.role.value.trim(),
+        website: f.website.value, score: r.total, band: r.band[0], area: r.subs[r.low] >= 5 ? 'None' : GROUPS[r.low].key, turnstileToken: token
+      })
+    }).then(function(res){ return res.json().catch(function(){ return {}; }).then(function(d){ return {ok: res.ok && d.ok, d: d}; }); })
+      .then(function(x){
+        if (x.ok){ sent = true; st.textContent = 'Sent. Check your inbox in the next few minutes.'; [].forEach.call(mailme.querySelectorAll('input'), function(i){ i.disabled = true; }); }
+        else { btn.disabled = false; st.className = 'status err'; st.textContent = (x.d && x.d.error) || "Sorry, that didn't go through. Please try again."; if (window.turnstile) window.turnstile.reset(tsWidget); }
+      }, function(){ btn.disabled = false; st.className = 'status err'; st.textContent = "Sorry, that didn't go through. Please try again."; if (window.turnstile) window.turnstile.reset(tsWidget); });
+  });
 })();
 </script>
 </body>
