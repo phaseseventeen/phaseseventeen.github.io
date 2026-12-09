@@ -18,7 +18,7 @@ const DS = {
   'c-contacts': 'contacts', 'c-clients': 'clients', 'c-deals': 'deals', 'c-updates': 'updates',
 };
 const env = {
-  ALLOWED_ORIGIN: ORIGIN, FROM_ADDRESS: 'hello@phaseseventeen.com', SITE_URL: 'https://phaseseventeen.com',
+  ALLOWED_ORIGIN: ORIGIN, FROM_ADDRESS: 'hello@phaseseventeen.com', SENDER_ADDRESS: 'cnasomogiafo@phaseseventeen.com', SITE_URL: 'https://phaseseventeen.com',
   SHORTLIST_URL: 'https://phaseseventeen.com/assets/resources/Phase17-Three-Workflow-Shortlist.pdf',
   BOOKING_URL: 'https://phaseseventeen.com/book',
   NOTION_CONTACTS_DS: 'c-contacts', NOTION_CLIENTS_DS: 'c-clients', NOTION_DEALS_DS: 'c-deals', NOTION_UPDATES_DS: 'c-updates',
@@ -154,7 +154,10 @@ for (const [score, band, phrase] of [
     assert.match(d['Follow-up due'].date.start, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(d.Client.relation[0].id, db.clients[0].id);
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].fromAddress, 'hello@phaseseventeen.com');
+    assert.equal(sent[0].fromAddress, 'cnasomogiafo@phaseseventeen.com');
+    assert.equal(sent[0].replyTo, undefined);
+    assert.ok(sent[0].content.includes('mailto:cnasomogiafo@phaseseventeen.com'));
+    assert.ok(!sent[0].content.includes('hello@'));
     assert.equal(sent[0].toAddress, 'jo.smith@acme.co.uk');
     assert.equal(sent[0].subject, `Your AI Value Gap score: ${score}/24`);
     assert.ok(sent[0].content.includes('Hi Jo,'));

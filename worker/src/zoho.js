@@ -85,7 +85,7 @@ export async function sendMail(env, { to, subject, html }) {
   const res = await fetch(`${env.ZOHO_MAIL_HOST}/api/accounts/${accountId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Zoho-oauthtoken ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ fromAddress: env.FROM_ADDRESS, toAddress: to, subject, content: html, mailFormat: 'html', askReceipt: 'no' }),
+    body: JSON.stringify({ fromAddress: env.SENDER_ADDRESS || env.FROM_ADDRESS, toAddress: to, subject, content: html, mailFormat: 'html', askReceipt: 'no' }),
   });
   if (!res.ok) {
     const body = await res.text();
