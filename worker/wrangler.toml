@@ -33,9 +33,10 @@ ZOHO_MAIL_HOST = "https://mail.zoho.eu"
 ZOHO_CALENDAR_HOST = "https://calendar.zoho.eu"
 # Calendar that appointment bookings land in: a calendar uid, "default" for the default calendar, or empty to switch the booking sync off.
 ZOHO_BOOKING_CALENDAR_UID = "default"
-# What marks an event as made by the booking page: "title:<start of title>" or "field:<event field>".
+# What marks an event as made by the booking page. Zoho sets etype SLOT_BOOKING on booking-page
+# events (confirmed with a test booking on 9 Dec 2026); ordinary events don't have it.
 # Empty means no event counts, so ordinary calendar events can never reach Notion.
-BOOKING_MARKER = "title:Phase17 Diagnosis Call"
+BOOKING_MARKER = "field:etype=SLOT_BOOKING"
 # Charles's own addresses, never logged as a lead from a booking.
 OWNER_EMAILS = "hello@phaseseventeen.com,cnasomogiafo@phaseseventeen.com"
 

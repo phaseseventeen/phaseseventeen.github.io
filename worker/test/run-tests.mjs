@@ -24,7 +24,7 @@ const env = {
   BOOKING_URL: 'https://phaseseventeen.com/book',
   NOTION_CONTACTS_DS: 'c-contacts', NOTION_CLIENTS_DS: 'c-clients', NOTION_DEALS_DS: 'c-deals', NOTION_UPDATES_DS: 'c-updates',
   ZOHO_ACCOUNTS_HOST: 'https://accounts.zoho.eu', ZOHO_MAIL_HOST: 'https://mail.zoho.eu', ZOHO_CALENDAR_HOST: 'https://calendar.zoho.eu',
-  ZOHO_BOOKING_CALENDAR_UID: 'cal-1', BOOKING_MARKER: 'title:Phase17 Diagnosis Call', OWNER_EMAILS: 'hello@phaseseventeen.com',
+  ZOHO_BOOKING_CALENDAR_UID: 'cal-1', BOOKING_MARKER: 'field:etype=SLOT_BOOKING', OWNER_EMAILS: 'hello@phaseseventeen.com',
   NOTION_TOKEN: 't', ZOHO_CLIENT_ID: 'i', ZOHO_CLIENT_SECRET: 's', ZOHO_REFRESH_TOKEN: 'r', ZOHO_ACCOUNT_ID: '42', TURNSTILE_SECRET: 'x',
 };
 function makeKV() {
@@ -54,7 +54,15 @@ globalThis.fetch = async (url, init = {}) => {
     if (mailFails) return new Response('{"status":{"code":500}}', { status: 500 });
     sent.push(body); return ok({ status: { code: 200 } });
   }
-  if (url.startsWith('https://calendar.zoho.eu/api/v1/calendars/cal-1/events')) return ok({ events: calendarEvents });
+  let cm = url.match(/^https:\/\/calendar\.zoho\.eu\/api\/v1\/calendars\/cal-1\/events\/([^?]+)$/);
+  if (cm) {
+    const e = calendarEvents.find((x) => x.uid === decodeURIComponent(cm[1]));
+    return e ? ok({ events: [{ ...e, ...(e._details || {}) }] }) : new Response('{}', { status: 404 });
+  }
+  if (url.startsWith('https://calendar.zoho.eu/api/v1/calendars/cal-1/events')) {
+    // Like Zoho, the list leaves out the booker and the description.
+    return ok({ events: calendarEvents.map(({ _details, description, ...e }) => ({ ...e, attendees: [{ email: 'hello@phaseseventeen.com' }] })) });
+  }
 
   const m = url.match(/^https:\/\/api\.notion\.com\/v1\/(.*)$/);
   if (m) {
@@ -305,9 +313,11 @@ await test('email failure still returns success and logs "Auto-reply failed" in 
 // ---- Call bookings (section 11) ----
 const NOW = new Date('2026-12-09T11:00:00Z'); // a Wednesday, 11:00 in London
 const ev = (uid, email, start, extra = {}) => ({
-  uid, etag: extra.etag || '1', title: extra.title || 'Phase17 Diagnosis Call between Charles and Test',
-  dateandtime: { start, timezone: 'Europe/London' }, description: extra.description || 'Company: Widgets Ltd\nWhat would you fix first?: Invoicing',
-  attendees: [{ email: 'hello@phaseseventeen.com' }, { email, name: extra.name || 'Sam Booker' }],
+  uid, etag: extra.etag || '1', title: extra.title || 'Sam Booker - Phase17 Diagnosis Call',
+  etype: 'etype' in extra ? extra.etype : 'SLOT_BOOKING',
+  dateandtime: { start, timezone: 'Europe/London' },
+  description: `Booked by\nSam Booker\n${String(email).trim()}${'description' in extra ? (extra.description ? '\n' + extra.description : '') : '\nCompany: Widgets Ltd\nWhat would you fix first?: Invoicing'}`,
+  attendees: [{ dName: '', email }, { dName: 'Phase Seventeen', email: 'hello@phaseseventeen.com' }],
 });
 async function seeded() { calendarEvents = []; await syncBookings(env, NOW, { force: true }); }
 const upd = (t) => db.updates.filter((u) => txt(u.properties.Update).startsWith(t));
@@ -352,14 +362,17 @@ await test('bookings test 1: a new person books: one Contact, one Client, one De
   assert.equal(u[0].properties.Type.select.name, 'Meeting');
   assert.equal(u[0].properties.Date.date.start, '2026-12-11T14:30:00.000Z');
   assert.match(txt(u[0].properties.Summary), /Invoicing/);
+  assert.doesNotMatch(txt(u[0].properties.Summary), /Booked by/);
   assert.equal(sent.length, 0);
 });
 
 await test('bookings: a personal address with no company gets "[First name] (personal email)"', async () => {
   await seeded();
-  calendarEvents.push(ev('b1', 'sam.booker@gmail.com', '20261211T143000Z', { description: 'What would you fix first?: Quotes' }));
+  calendarEvents.push(ev('b1', 'charles.nasomogiafo+book1@gmail.com', '20261215T100000+0000', { description: '' }));
   await syncBookings(env, NOW, { force: true });
+  assert.equal(txt(db.contacts[0].properties.Name), 'Sam Booker');
   assert.equal(txt(db.clients[0].properties.Client), 'Sam (personal email)');
+  assert.match(txt(db.updates[0].properties.Summary), /form asks only for name and email/);
   assert.equal(txt(db.deals[0].properties.Deal), 'Sam (personal email): call booked');
 });
 
@@ -450,8 +463,8 @@ await test('bookings: a cancelled booking still listed with a cancelled status i
 
 await test('bookings test 6: an ordinary calendar event never reaches Notion', async () => {
   await seeded();
-  calendarEvents.push(ev('x1', 'friend@example.com', '20261211T143000Z', { title: 'School run' }));
-  calendarEvents.push(ev('x2', 'client@acme.co.uk', '20261211T160000Z', { title: 'Catch-up with Acme' }));
+  calendarEvents.push(ev('x1', 'friend@example.com', '20261211T143000Z', { title: 'School run', etype: '' }));
+  calendarEvents.push(ev('x2', 'client@acme.co.uk', '20261211T160000Z', { title: 'Catch-up with Acme - Phase17 Diagnosis Call', etype: 'EVENT' }));
   const r = await syncBookings(env, NOW, { force: true });
   assert.equal(r.ignored, 2);
   assert.equal(db.contacts.length + db.clients.length + db.deals.length + db.updates.length, 0);

@@ -74,7 +74,9 @@ The Worker uses its workers.dev address, so no DNS change is needed. Moving it t
 
 ### Bookings
 
-Only events made by the booking page count. `BOOKING_MARKER` says how to spot them: `title:<text>` matches the start of the event title, and `field:<name>` needs that event field to be set. If it is empty, nothing is logged.
+Only events made by the booking page count. `BOOKING_MARKER` says how to spot them. It is set to `field:etype=SLOT_BOOKING`: Zoho gives booking-page events `etype: "SLOT_BOOKING"`, which was confirmed with a test booking on 9 Dec 2026. `field:<name>=<value>`, `field:<name>` (set at all) and `title:<text>` (start of the title) also work. If it is empty, nothing is logged.
+
+Zoho's event list leaves out the booker, so for each new or changed booking the sync reads the event details. There, the booker is the attendee who isn't Charles, and the description reads "Booked by / [name] / [email]". The booking form asks only for name and email, so no company is collected: the Client is named from the email domain, or "[First name] (personal email)".
 
 On its first run, the sync only notes the bookings already in the calendar and logs none of them. After that:
 

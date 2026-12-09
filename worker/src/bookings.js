@@ -2,7 +2,7 @@
 // Runs on the cron trigger every 15 minutes, 07:00-21:00 UK time.
 import { londonDate } from './util.js';
 import { logBooking, logReschedule, logCancellation } from './notion.js';
-import { listBookingEvents, sendMail } from './zoho.js';
+import { listBookingEvents, getBookingEvent, sendMail } from './zoho.js';
 
 const BK_PREFIX = 'bks:'; // per-event state: { version, start, whenText, email, contactId, clientId, dealId, updateId }
 const BK_ACTIVE = 'bks:active'; // uids of logged bookings whose call is still ahead, for spotting cancellations
@@ -42,7 +42,8 @@ export function whenTextFor(date) {
 }
 
 // Only events made by the booking page count. The marker is set by BOOKING_MARKER
-// (see README): "title:<text>" matches the event title, "field:<name>" needs that field set.
+// (see README): "field:etype=SLOT_BOOKING" (the live setting: Zoho marks booking-page events
+// with etype SLOT_BOOKING), "field:<name>" needs that field set, "title:<text>" matches the title start.
 export function isBookingEvent(ev, env) {
   const marker = String(env.BOOKING_MARKER || '').trim();
   if (!marker) return false; // no marker, no bookings: never log ordinary events
@@ -51,7 +52,9 @@ export function isBookingEvent(ev, env) {
   const value = marker.slice(i + 1).trim();
   if (kind === 'title') return String(ev.title || '').trim().toLowerCase().startsWith(value.toLowerCase());
   if (kind === 'field') {
-    const v = value.split('.').reduce((o, k) => (o == null ? o : o[k]), ev);
+    const [path, want] = value.split('=').map((x) => x && x.trim());
+    const v = path.split('.').reduce((o, k) => (o == null ? o : o[k]), ev);
+    if (want !== undefined) return String(v ?? '') === want;
     return v !== undefined && v !== null && v !== '' && v !== false;
   }
   return false;
@@ -67,29 +70,35 @@ function owners(env) {
   return new Set(String(env.OWNER_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean));
 }
 
-// The booker and their answers. The booker is the first attendee who is not Charles.
-// Form answers come from the event description, one "Question: answer" per line.
+// The booker and their answers, from the event details. The booker is the attendee who
+// is not Charles. Zoho's description reads "Booked by\n[name]\n[email]", followed by any
+// answers to booking-form questions, one "Question: answer" per line.
 export function bookingFromEvent(ev, env) {
   const own = owners(env);
   const person = (ev.attendees || [])
-    .map((a) => ({ email: String(a.email || '').trim().toLowerCase(), name: String(a.name || a.displayName || a.dispName || '').trim() }))
+    .map((a) => ({ email: String(a.email || '').trim().toLowerCase(), name: String(a.dName || a.name || a.displayName || '').trim() }))
     .find((a) => a.email && !own.has(a.email));
   if (!person) return null;
   const start = parseIcsTime(ev.dateandtime?.start || ev.start);
   if (!start) return null;
   const desc = String(ev.description || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
+  const lines = desc.split('\n').map((l) => l.trim()).filter(Boolean);
+  const by = lines.findIndex((l) => /^booked by$/i.test(l));
+  const descName = by >= 0 && lines[by + 1] && !lines[by + 1].includes('@') ? lines[by + 1] : '';
+  const titleName = String(ev.title || '').split(/\s+-\s+/)[0].trim();
   const field = (re) => {
-    const line = desc.split('\n').find((l) => re.test(l.split(':')[0] || ''));
-    return line && line.includes(':') ? line.slice(line.indexOf(':') + 1).trim() : '';
+    const line = lines.find((l) => l.includes(':') && re.test(l.slice(0, l.indexOf(':'))));
+    return line ? line.slice(line.indexOf(':') + 1).trim() : '';
   };
+  const answers = lines.filter((l, i) => !(by >= 0 && i >= by && i <= by + 2)).join('\n');
   return {
     uid: ev.uid,
     version: String(ev.etag || ev.lastmodifiedtime || ''),
     email: person.email,
-    name: person.name || field(/^\s*name\s*$/i),
+    name: person.name || descName || field(/^\s*name\s*$/i) || (titleName.includes('@') ? '' : titleName),
     company: field(/company|organi[sz]ation|business/i),
     role: field(/role|job title|position/i),
-    answers: desc.slice(0, 1900),
+    answers: (answers || 'Booked through the booking page. The form asks only for name and email.').slice(0, 1900),
     start: start.getTime(),
     date: start.toISOString(),
     whenText: whenTextFor(start),
@@ -131,18 +140,26 @@ export async function syncBookings(env, now = new Date(), { force = false } = {}
   for (const ev of events) {
     if (!ev || !ev.uid) continue;
     if (!isBookingEvent(ev, env)) { out.ignored++; continue; }
-    const b = bookingFromEvent(ev, env);
-    if (!b) { out.ignored++; continue; }
-    seen.add(b.uid);
-    const key = BK_PREFIX + b.uid;
+    seen.add(ev.uid);
+    const key = BK_PREFIX + ev.uid;
     const state = await readJson(kv, key);
+    const version = String(ev.etag || ev.lastmodifiedtime || '');
+    if (state && state.version === version) { out.skipped++; continue; }
+    let b;
+    try {
+      b = bookingFromEvent(await getBookingEvent(env, ev), env);
+    } catch (err) {
+      out.failed++;
+      await noteFailure(env, ev.uid, state?.email, err);
+      continue;
+    }
+    if (!b) { out.ignored++; continue; }
 
     // First run: remember what is already booked, without logging it.
     if (firstRun) {
       if (!state) await kv.put(key, JSON.stringify({ version: b.version, start: b.start, whenText: b.whenText, email: b.email, seeded: true }), { expirationTtl: BK_TTL });
       continue;
     }
-    if (state && state.version === b.version) { out.skipped++; continue; }
 
     try {
       if (!state) {
