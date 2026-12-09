@@ -77,6 +77,7 @@ globalThis.fetch = async (url, init = {}) => {
         if (f.email) return prop?.email === f.email.equals;
         if (f.title) return txt(prop) === f.title.equals;
         if (f.select) return prop?.select?.name === f.select.equals;
+        if (f.url) return prop?.url === f.url.equals;
         if (f.relation) return (prop?.relation || []).some((r) => r.id === f.relation.contains);
         return false;
       };
@@ -315,6 +316,7 @@ const NOW = new Date('2026-12-09T11:00:00Z'); // a Wednesday, 11:00 in London
 const ev = (uid, email, start, extra = {}) => ({
   uid, etag: extra.etag || '1', title: extra.title || 'Sam Booker - Phase17 Diagnosis Call',
   etype: 'etype' in extra ? extra.etype : 'SLOT_BOOKING',
+  viewEventURL: `https://calendar.zoho.eu/zc/viewevent/x_EID${uid}`,
   dateandtime: { start, timezone: 'Europe/London' },
   description: `Booked by\nSam Booker\n${String(email).trim()}${'description' in extra ? (extra.description ? '\n' + extra.description : '') : '\nCompany: Widgets Ltd\nWhat would you fix first?: Invoicing'}`,
   attendees: [{ dName: '', email }, { dName: 'Phase Seventeen', email: 'hello@phaseseventeen.com' }],
@@ -418,6 +420,21 @@ await test('bookings test 3: the same booking seen on the next run creates nothi
   assert.equal(r.created, 0);
   assert.equal(r.skipped, 1);
   assert.equal(counts(), before);
+});
+
+await test('bookings: if the KV record is lost, the event link on the Update still stops a second entry', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  await env.LEADS_KV.delete('bks:b1');
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.updates.length, 1);
+  assert.equal(db.updates[0].properties.Link.url, 'https://calendar.zoho.eu/zc/viewevent/x_EIDb1');
+  calendarEvents = [];
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.cancelled, 1);
+  assert.equal(db.deals[0].properties['Follow-up due'].date.start, '2026-12-10');
 });
 
 await test('bookings test 4: a rescheduled booking updates the date only', async () => {

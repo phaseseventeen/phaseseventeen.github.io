@@ -52,7 +52,7 @@ async function findOrCreateClient(env, name, email) {
   return page.id;
 }
 
-export async function addUpdate(env, { clientId, contactId, heading, summary, type = 'Note', date }) {
+export async function addUpdate(env, { clientId, contactId, heading, summary, type = 'Note', date, link }) {
   const props = {
     Update: title(heading),
     Type: { select: { name: type } },
@@ -61,6 +61,7 @@ export async function addUpdate(env, { clientId, contactId, heading, summary, ty
   };
   if (clientId) props.Client = rel(clientId);
   if (contactId) props.People = rel(contactId);
+  if (link) props.Link = { url: link };
   return createPage(env, env.NOTION_UPDATES_DS, props);
 }
 
@@ -168,6 +169,17 @@ const LATER_STAGES = new Set(['Discovery', 'Proposal sent', 'Negotiation']);
 //   booking: { email, name, company, role, answers, when, whenText, date }
 export async function logBooking(env, booking, today) {
   const email = booking.email.trim().toLowerCase();
+  // Belt and braces with the KV record: an Update already carrying this event's link means
+  // the booking is logged, so a repeat (or two overlapping runs) adds nothing.
+  if (booking.link) {
+    const done = await queryOne(env, env.NOTION_UPDATES_DS, { property: 'Link', url: { equals: booking.link } });
+    if (done) {
+      const clientId = done.properties?.Client?.relation?.[0]?.id || null;
+      const deals = clientId ? await clientDeals(env, clientId) : [];
+      const open = deals.find((d) => stageOf(d) === 'Discovery') || null;
+      return { contactId: done.properties?.People?.relation?.[0]?.id || null, clientId, dealId: open?.id || null, updateId: done.id, dealAction: 'already logged' };
+    }
+  }
   const lead = { email, name: booking.name || '', company: booking.company || '', role: booking.role || '' };
   const existing = await findContact(env, email);
   let contactId, clientId;
@@ -216,7 +228,7 @@ export async function logBooking(env, booking, today) {
   }
 
   const update = await addUpdate(env, {
-    clientId, contactId, type: 'Meeting', date: booking.date,
+    clientId, contactId, type: 'Meeting', date: booking.date, link: booking.link,
     heading: `Call booked for ${booking.whenText}`,
     summary: booking.answers || 'No answers given on the booking form.',
   });

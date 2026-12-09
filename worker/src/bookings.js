@@ -94,6 +94,7 @@ export function bookingFromEvent(ev, env) {
   return {
     uid: ev.uid,
     version: String(ev.etag || ev.lastmodifiedtime || ''),
+    link: /^https:\/\//.test(String(ev.viewEventURL || '')) ? ev.viewEventURL : null,
     email: person.email,
     name: person.name || descName || field(/^\s*name\s*$/i) || (titleName.includes('@') ? '' : titleName),
     company: field(/company|organi[sz]ation|business/i),
