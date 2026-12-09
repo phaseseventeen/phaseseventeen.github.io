@@ -3,7 +3,7 @@
 One small Cloudflare Worker (free plan). It runs everything the static site can't do itself:
 
 - **`POST /lead`**: the scorecard's optional "Email me my result" form posts here. The Worker checks the request, logs the lead in the Notion CRM, then sends the instant reply from hello@phaseseventeen.com through the Zoho Mail API.
-- **Hourly cron**: reads new appointment bookings from Zoho Calendar and logs each one in Notion as a Discovery deal. Bookings get no auto-reply.
+- **Cron, every 15 minutes, 07:00–21:00 UK time**: reads Zoho Calendar booking-page events and logs new bookings, reschedules and cancellations in Notion (`src/bookings.js`). Bookings get no auto-reply.
 
 Nothing here costs money. The Workers free plan allows 100,000 requests a day. Turnstile and KV are also free.
 
@@ -49,7 +49,7 @@ The data source IDs are already in `wrangler.toml`.
    The Worker swaps the code for a refresh token (kept in KV, never shown), finds the Mail account for hello@, and lists your calendars.
    After the first success the page only says `alreadySetUp`. You can then delete `ZOHO_GRANT_CODE`.
 5. Set `ZOHO_BOOKING_CALENDAR_UID` (a plain variable) to the `uid` of the calendar that appointment bookings land in, or to `default` to use the account's default calendar.
-   If that calendar also has other events, put text that only booking titles contain into `BOOKING_TITLE_MATCH`, for example `20-minute`.
+   Set `BOOKING_MARKER` to what marks a booking-page event (see Bookings below). Every other event is ignored.
 
 `ZOHO_REFRESH_TOKEN` and `ZOHO_ACCOUNT_ID` secrets still work and take priority if set, so the manual curl route remains an option.
 To redo the setup, delete the `zoho:refresh_token` key from the KV namespace.
@@ -72,9 +72,27 @@ Wrangler prints the Worker's address, for example `https://phase17-lead.<your-su
 
 The Worker uses its workers.dev address, so no DNS change is needed. Moving it to an address such as `api.phaseseventeen.com` later would be a DNS change.
 
-### Bookings: first run
+### Bookings
 
-On its first hourly run, the booking sync only notes the bookings already in the calendar and logs none of them, so past calls aren't imported. From then on, each new booking creates or updates the Contact and creates a Deal at Stage Discovery with Source Call booking, once only. A booking from an email already in Notion adds an Update ("Call booked") on that client instead.
+Only events made by the booking page count. `BOOKING_MARKER` says how to spot them. It is set to `field:etype=SLOT_BOOKING`: Zoho gives booking-page events `etype: "SLOT_BOOKING"`, which was confirmed with a test booking on 9 Dec 2026. `field:<name>=<value>`, `field:<name>` (set at all) and `title:<text>` (start of the title) also work. If it is empty, nothing is logged.
+
+Zoho's event list leaves out the booker, so for each new or changed booking the sync reads the event details. There, the booker is the attendee who isn't Charles, and the description reads "Booked by / [name] / [email]". The booking form asks only for name and email, so no company is collected: the Client is named from the email domain, or "[First name] (personal email)".
+
+On its first run, the sync only notes the bookings already in the calendar and logs none of them. After that:
+
+| Situation | What happens |
+| --- | --- |
+| New email, no deal at the client | Contact, Client (company from the form, or "[First name] (personal email)"), and Deal "[Company]: call booked" at Discovery, Source Call booking, no Follow-up due |
+| The client has a deal at Lead | That deal moves to Discovery, keeps its Source and loses its Follow-up due. No new deal |
+| The client has a deal at Discovery, Proposal sent or Negotiation | No new deal |
+| The client has only Won or Lost deals | A new deal at Discovery |
+
+Every booking also adds an Update (Type Meeting, "Call booked for [date, time]", the form answers in Summary).
+
+- **Rescheduled:** bookers can't move a booking in Zoho, so they cancel and book again, or simply book again. A new booking from someone whose last booking is still ahead, or was cancelled in the last 14 days, counts as a reschedule. So does Charles moving the event himself. Either way the same Update gets the new date and title, "Rescheduled to [date, time]" is added to its Summary, and no deal or Update is created. If the earlier slot vanishes later, nothing is logged. A cancellation followed by a rebooking also clears the Follow-up due that the cancellation set.
+- **Cancelled** (the event disappears or is marked cancelled): an Update "Call cancelled", the deal stays at Discovery, and Follow-up due is set to the next working day.
+- **No duplicates:** each event's uid and version (etag) are kept in KV under `bks:`. An event already seen at the same version is skipped. Emails are matched in lower case with spaces trimmed.
+- **Failures:** an event is only marked processed after Notion confirms the write, so it's retried on the next run. After three failed runs in a row, hello@ gets one email: "Booking sync failed for [email]".
 
 ## Testing
 
@@ -84,7 +102,7 @@ On its first hourly run, the booking sync only notes the bookings already in the
 npm test
 ```
 
-This runs 22 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, one open deal per client, personal email addresses, the email's links and advice, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, booking sync, and the one-off Zoho setup.
+This runs 37 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, one open deal per client, personal email addresses, the email's links and advice, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, the booking rules (new booking, scorecard lead booking, repeat runs, reschedules, cancellations, ordinary events, retries and the alert email), and the one-off Zoho setup.
 
 **Live, before switching the form on for everyone:**
 
@@ -94,7 +112,7 @@ This runs 22 tests against mocked Notion, Zoho and Turnstile. They cover all thr
    curl -i -X POST https://phase17-lead.<sub>.workers.dev/lead -H "Origin: https://example.com" -H "Content-Type: application/json" -d '{}'
    ```
 3. **Failed-email test:** set a wrong `ZOHO_ACCOUNT_ID` secret (it overrides the looked-up one), submit once, check that the "Auto-reply failed, send manually" Update appears, then delete that secret.
-4. **Booking test:** book a slot on the booking page with a test email. Within the hour, a Discovery deal should appear once, and only once.
+4. **Booking tests:** the seven tests in section 11 of the brief: a new booking, a scorecard lead booking, a repeat run, a reschedule, a cancellation and an ordinary event, then mark the test deals Lost with the reason "Test submission".
 
 Watch the logs while testing with `npx wrangler tail`.
 

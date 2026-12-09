@@ -1,9 +1,10 @@
 // Phase17 lead Worker.
 //   POST /lead  - scorecard result emails (and a future contact form): log to Notion, then reply by email.
-//   cron hourly - pick up new Zoho Calendar appointment bookings and log them to Notion.
+//   cron every 15 minutes, 07:00-21:00 UK - log Zoho Calendar booking-page events to Notion (src/bookings.js).
 import { validateLead, londonDate } from './util.js';
 import { logLead, addUpdate } from './notion.js';
-import { sendMail, listBookingEvents, setupZoho } from './zoho.js';
+import { sendMail, setupZoho } from './zoho.js';
+import { syncBookings } from './bookings.js';
 import { scorecardEmail } from './email.js';
 
 const RATE_LIMIT = 5; // submissions per IP per hour
@@ -96,38 +97,6 @@ export async function handleLeadRequest(request, env) {
     }
   }
   return json(env, origin, 200, { ok: true });
-}
-
-// Hourly: log new appointment bookings. Event IDs already handled are kept in KV for 120 days.
-export async function syncBookings(env, now = new Date()) {
-  if (!env.ZOHO_BOOKING_CALENDAR_UID) return { skipped: true };
-  const events = await listBookingEvents(env, now);
-  const match = (env.BOOKING_TITLE_MATCH || '').toLowerCase();
-  const owners = new Set((env.OWNER_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean));
-  const firstRun = !(await env.LEADS_KV.get('bk:seeded'));
-  let created = 0;
-
-  for (const ev of events) {
-    if (!ev || !ev.uid) continue;
-    if (match && !(ev.title || '').toLowerCase().includes(match)) continue;
-    const key = `bk:${ev.uid}`;
-    if (await env.LEADS_KV.get(key)) continue;
-    // First run: mark what is already in the calendar as seen, so old bookings are not logged twice.
-    if (!firstRun) {
-      const people = (ev.attendees || []).map((a) => ({ email: String(a.email || '').toLowerCase(), name: a.name || a.displayName || '' }))
-        .filter((a) => a.email && !owners.has(a.email));
-      const when = (ev.dateandtime && ev.dateandtime.start) || ev.start || '';
-      for (const p of people) {
-        const lead = { source: 'booking', email: p.email, name: p.name, company: '', role: '' };
-        lead.note = `Call booked: ${ev.title || 'appointment'}, ${when}`;
-        await logLead(env, lead, londonDate(now));
-        created++;
-      }
-    }
-    await env.LEADS_KV.put(key, '1', { expirationTtl: 120 * 86400 });
-  }
-  if (firstRun) await env.LEADS_KV.put('bk:seeded', new Date().toISOString());
-  return { created, firstRun };
 }
 
 export default {

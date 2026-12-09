@@ -79,13 +79,13 @@ export async function setupZoho(env) {
   return out;
 }
 
-export async function sendMail(env, { to, subject, html }) {
+export async function sendMail(env, { to, subject, html, from }) {
   const token = await zohoAccessToken(env);
   const accountId = await zohoAccountId(env, token);
   const res = await fetch(`${env.ZOHO_MAIL_HOST}/api/accounts/${accountId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Zoho-oauthtoken ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ fromAddress: env.SENDER_ADDRESS || env.FROM_ADDRESS, toAddress: to, subject, content: html, mailFormat: 'html', askReceipt: 'no' }),
+    body: JSON.stringify({ fromAddress: from || env.SENDER_ADDRESS || env.FROM_ADDRESS, toAddress: to, subject, content: html, mailFormat: 'html', askReceipt: 'no' }),
   });
   if (!res.ok) {
     const body = await res.text();
@@ -123,4 +123,16 @@ export async function listBookingEvents(env, now = new Date()) {
   if (!res.ok) throw new Error(`Zoho Calendar list failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
   const data = await res.json();
   return Array.isArray(data.events) ? data.events : [];
+}
+
+// One event in full. The list leaves out the booker: only the details carry the
+// booker as an attendee and the "Booked by" description.
+export async function getBookingEvent(env, ev) {
+  const token = await zohoAccessToken(env);
+  const cal = ev.caluid || (await bookingCalendarUid(env, token));
+  const url = `${env.ZOHO_CALENDAR_HOST}/api/v1/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(ev.uid)}`;
+  const res = await fetch(url, { headers: { Authorization: `Zoho-oauthtoken ${token}` } });
+  if (!res.ok) throw new Error(`Zoho Calendar event failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  const data = await res.json();
+  return (Array.isArray(data.events) && data.events[0]) || ev;
 }

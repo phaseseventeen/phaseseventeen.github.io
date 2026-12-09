@@ -5,7 +5,8 @@ workers_dev = true
 
 # Hourly sync of new Zoho Calendar appointment bookings into Notion.
 [triggers]
-crons = ["7 * * * *"]
+# Every 15 minutes, 06:00-21:59 UTC; the code trims this to 07:00-21:00 UK time (GMT and BST).
+crons = ["*/15 6-21 * * *"]
 
 # Rate limits (5 per IP per hour) and booking IDs already processed.
 # Create with: npx wrangler kv namespace create LEADS_KV  and paste the id below.
@@ -32,8 +33,10 @@ ZOHO_MAIL_HOST = "https://mail.zoho.eu"
 ZOHO_CALENDAR_HOST = "https://calendar.zoho.eu"
 # Calendar that appointment bookings land in: a calendar uid, "default" for the default calendar, or empty to switch the booking sync off.
 ZOHO_BOOKING_CALENDAR_UID = "default"
-# Only events whose title contains this text count as bookings. Leave empty to take every event in that calendar.
-BOOKING_TITLE_MATCH = ""
+# What marks an event as made by the booking page. Zoho sets etype SLOT_BOOKING on booking-page
+# events (confirmed with a test booking on 9 Dec 2026); ordinary events don't have it.
+# Empty means no event counts, so ordinary calendar events can never reach Notion.
+BOOKING_MARKER = "field:etype=SLOT_BOOKING"
 # Charles's own addresses, never logged as a lead from a booking.
 OWNER_EMAILS = "hello@phaseseventeen.com,cnasomogiafo@phaseseventeen.com"
 
