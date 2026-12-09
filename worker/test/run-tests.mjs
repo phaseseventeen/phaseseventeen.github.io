@@ -1,7 +1,8 @@
 // Offline tests for the lead Worker. Notion, Zoho and Turnstile are mocked in memory.
 // Run: node test/run-tests.mjs
 import assert from 'node:assert/strict';
-import worker, { syncBookings } from '../src/index.js';
+import worker from '../src/index.js';
+import { syncBookings, inBookingHours, parseIcsTime, whenTextFor } from '../src/bookings.js';
 import { addWorkingDays, bandFor, scoreAnswers } from '../src/util.js';
 import { AREA_ADVICE } from '../src/email.js';
 import { readFileSync } from 'node:fs';
@@ -23,12 +24,12 @@ const env = {
   BOOKING_URL: 'https://phaseseventeen.com/book',
   NOTION_CONTACTS_DS: 'c-contacts', NOTION_CLIENTS_DS: 'c-clients', NOTION_DEALS_DS: 'c-deals', NOTION_UPDATES_DS: 'c-updates',
   ZOHO_ACCOUNTS_HOST: 'https://accounts.zoho.eu', ZOHO_MAIL_HOST: 'https://mail.zoho.eu', ZOHO_CALENDAR_HOST: 'https://calendar.zoho.eu',
-  ZOHO_BOOKING_CALENDAR_UID: 'cal-1', BOOKING_TITLE_MATCH: '', OWNER_EMAILS: 'hello@phaseseventeen.com',
+  ZOHO_BOOKING_CALENDAR_UID: 'cal-1', BOOKING_MARKER: 'title:Phase17 Diagnosis Call', OWNER_EMAILS: 'hello@phaseseventeen.com',
   NOTION_TOKEN: 't', ZOHO_CLIENT_ID: 'i', ZOHO_CLIENT_SECRET: 's', ZOHO_REFRESH_TOKEN: 'r', ZOHO_ACCOUNT_ID: '42', TURNSTILE_SECRET: 'x',
 };
 function makeKV() {
   const m = new Map();
-  return { get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, v); }, _m: m };
+  return { get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); }, _m: m };
 }
 
 const txt = (p) => (p?.rich_text || p?.title || []).map((t) => t.text.content).join('');
@@ -80,6 +81,9 @@ globalThis.fetch = async (url, init = {}) => {
       return ok(page);
     }
     q = path.match(/^pages\/(.+)$/);
+    if (q && init.method === 'GET') {
+      for (const t of Object.values(db)) for (const p of t) if (p.id === q[1]) return ok(p);
+    }
     if (q && init.method === 'PATCH') {
       for (const t of Object.values(db)) for (const p of t) if (p.id === q[1]) Object.assign(p.properties, body.properties);
       return ok({ id: q[1] });
@@ -298,25 +302,176 @@ await test('email failure still returns success and logs "Auto-reply failed" in 
   assert.equal(db.updates[0].properties.Client.relation[0].id, db.clients[0].id);
 });
 
-await test('bookings: first run only marks existing events, then each new booking is logged once at Discovery', async () => {
-  calendarEvents = [{ uid: 'old-1', title: '20-minute call', attendees: [{ email: 'old@acme.co.uk' }, { email: 'hello@phaseseventeen.com' }] }];
-  let r = await syncBookings(env);
-  assert.equal(r.firstRun, true);
-  assert.equal(db.deals.length, 0);
+// ---- Call bookings (section 11) ----
+const NOW = new Date('2026-12-09T11:00:00Z'); // a Wednesday, 11:00 in London
+const ev = (uid, email, start, extra = {}) => ({
+  uid, etag: extra.etag || '1', title: extra.title || 'Phase17 Diagnosis Call between Charles and Test',
+  dateandtime: { start, timezone: 'Europe/London' }, description: extra.description || 'Company: Widgets Ltd\nWhat would you fix first?: Invoicing',
+  attendees: [{ email: 'hello@phaseseventeen.com' }, { email, name: extra.name || 'Sam Booker' }],
+});
+async function seeded() { calendarEvents = []; await syncBookings(env, NOW, { force: true }); }
+const upd = (t) => db.updates.filter((u) => txt(u.properties.Update).startsWith(t));
 
-  calendarEvents.push({ uid: 'new-1', title: '20-minute call', dateandtime: { start: '20261210T100000Z' }, attendees: [{ email: 'Sam@Widgets.io' }, { email: 'hello@phaseseventeen.com' }] });
-  r = await syncBookings(env);
+await test('bookings: times are shown in UK time, and the schedule keeps to 07:00-21:00 UK', async () => {
+  assert.equal(whenTextFor(parseIcsTime('20261211T143000Z')), 'Fri 11 Dec 2026, 14:30');
+  assert.equal(whenTextFor(parseIcsTime('20260710T133000Z')), 'Fri 10 Jul 2026, 14:30');
+  assert.equal(whenTextFor(parseIcsTime('20261211T153000+0100')), 'Fri 11 Dec 2026, 14:30');
+  assert.equal(inBookingHours(new Date('2026-12-09T06:45:00Z')), false);
+  assert.equal(inBookingHours(new Date('2026-12-09T07:00:00Z')), true);
+  assert.equal(inBookingHours(new Date('2026-12-09T21:00:00Z')), true);
+  assert.equal(inBookingHours(new Date('2026-12-09T21:15:00Z')), false);
+  assert.equal(inBookingHours(new Date('2026-07-09T06:00:00Z')), true); // 07:00 BST
+  assert.equal(inBookingHours(new Date('2026-07-09T20:30:00Z')), false); // 21:30 BST
+  const r = await syncBookings(env, new Date('2026-12-09T05:00:00Z'));
+  assert.equal(r.skipped, 'outside hours');
+});
+
+await test('bookings test 1: a new person books: one Contact, one Client, one Deal at Discovery from Call booking, no follow-up, no email', async () => {
+  calendarEvents = [ev('old', 'old@acme.co.uk', '20261210T100000Z')];
+  let r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.firstRun, true);
+  assert.equal(db.contacts.length + db.deals.length, 0);
+  calendarEvents.push(ev('b1', ' Sam@Widgets.io ', '20261211T143000Z'));
+  r = await syncBookings(env, NOW, { force: true });
   assert.equal(r.created, 1);
+  assert.equal(db.contacts.length, 1);
+  assert.equal(db.contacts[0].properties.Email.email, 'sam@widgets.io');
+  assert.equal(txt(db.contacts[0].properties.Name), 'Sam Booker');
+  assert.equal(db.clients.length, 1);
+  assert.equal(txt(db.clients[0].properties.Client), 'Widgets Ltd');
   assert.equal(db.deals.length, 1);
   const d = db.deals[0].properties;
+  assert.equal(txt(d.Deal), 'Widgets Ltd: call booked');
   assert.equal(d.Stage.select.name, 'Discovery');
   assert.equal(d.Source.select.name, 'Call booking');
+  assert.equal(d.Offer.select.name, 'AI Implementation Diagnostic');
   assert.equal(d['Follow-up due'], undefined);
-  assert.equal(db.contacts[0].properties.Email.email, 'sam@widgets.io');
+  const u = upd('Call booked for');
+  assert.equal(u.length, 1);
+  assert.equal(txt(u[0].properties.Update), 'Call booked for Fri 11 Dec 2026, 14:30');
+  assert.equal(u[0].properties.Type.select.name, 'Meeting');
+  assert.equal(u[0].properties.Date.date.start, '2026-12-11T14:30:00.000Z');
+  assert.match(txt(u[0].properties.Summary), /Invoicing/);
   assert.equal(sent.length, 0);
+});
 
-  r = await syncBookings(env);
+await test('bookings: a personal address with no company gets "[First name] (personal email)"', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam.booker@gmail.com', '20261211T143000Z', { description: 'What would you fix first?: Quotes' }));
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(txt(db.clients[0].properties.Client), 'Sam (personal email)');
+  assert.equal(txt(db.deals[0].properties.Deal), 'Sam (personal email): call booked');
+});
+
+await test('bookings test 2: a scorecard lead at Lead books: same deal moves to Discovery, keeps Source Scorecard, loses Follow-up due', async () => {
+  await seeded();
+  await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 12, band: 'Pockets of value', area: 'Value' });
+  assert.ok(db.deals[0].properties['Follow-up due'].date.start);
+  calendarEvents.push(ev('b2', 'JO@acme.co.uk', '20261211T143000Z', { description: 'Company: Something Else' }));
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.contacts.length, 1);
+  const d = db.deals[0].properties;
+  assert.equal(d.Stage.select.name, 'Discovery');
+  assert.equal(d.Source.select.name, 'Scorecard');
+  assert.equal(d['Follow-up due'].date, null);
+  assert.equal(upd('Call booked for').length, 1);
+  assert.equal(upd('Call booked for')[0].properties.Client.relation[0].id, db.clients[0].id);
+});
+
+await test('bookings: a client already at Discovery or later gets an Update only; one with only Won or Lost deals gets a new deal', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'a@acme.co.uk', '20261211T143000Z', { description: 'Company: Acme' }));
+  await syncBookings(env, NOW, { force: true });
+  db.deals[0].properties.Stage = { select: { name: 'Proposal sent' } };
+  calendarEvents.push(ev('b2', 'b@acme.co.uk', '20261212T100000Z', { description: 'Company: Acme' }));
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(db.deals.length, 1);
+  assert.equal(upd('Call booked for').length, 2);
+  db.deals[0].properties.Stage = { select: { name: 'Lost' } };
+  calendarEvents.push(ev('b3', 'a@acme.co.uk', '20261214T100000Z', { description: 'Company: Acme' }));
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(db.deals.length, 2);
+  assert.equal(db.deals[1].properties.Stage.select.name, 'Discovery');
+});
+
+await test('bookings test 3: the same booking seen on the next run creates nothing new', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  const counts = () => [db.contacts.length, db.clients.length, db.deals.length, db.updates.length].join();
+  const before = counts();
+  const r = await syncBookings(env, new Date(NOW.getTime() + 900000), { force: true });
   assert.equal(r.created, 0);
+  assert.equal(r.skipped, 1);
+  assert.equal(counts(), before);
+});
+
+await test('bookings test 4: a rescheduled booking updates the date only', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  calendarEvents[0] = ev('b1', 'sam@widgets.io', '20261215T100000Z', { etag: '2' });
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.rescheduled, 1);
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.updates.length, 1);
+  const u = db.updates[0].properties;
+  assert.equal(u.Date.date.start, '2026-12-15T10:00:00.000Z');
+  assert.equal(txt(u.Update), 'Call booked for Tue 15 Dec 2026, 10:00');
+  assert.match(txt(u.Summary), /\nRescheduled to Tue 15 Dec 2026, 10:00$/);
+  assert.equal(db.deals[0].properties['Follow-up due'], undefined);
+});
+
+await test('bookings test 5: a cancelled booking (gone from the calendar) logs an Update and sets Follow-up due to the next working day', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  calendarEvents = [];
+  let r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.cancelled, 1);
+  assert.equal(upd('Call cancelled').length, 1);
+  assert.equal(db.deals[0].properties.Stage.select.name, 'Discovery');
+  assert.equal(db.deals[0].properties['Follow-up due'].date.start, '2026-12-10');
+  r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.cancelled, 0);
+  assert.equal(upd('Call cancelled').length, 1);
+});
+
+await test('bookings: a cancelled booking still listed with a cancelled status is handled the same way', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  calendarEvents[0] = { ...ev('b1', 'sam@widgets.io', '20261211T143000Z', { etag: '2' }), status: 'cancelled' };
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.cancelled, 1);
+  assert.equal(upd('Call cancelled').length, 1);
+});
+
+await test('bookings test 6: an ordinary calendar event never reaches Notion', async () => {
+  await seeded();
+  calendarEvents.push(ev('x1', 'friend@example.com', '20261211T143000Z', { title: 'School run' }));
+  calendarEvents.push(ev('x2', 'client@acme.co.uk', '20261211T160000Z', { title: 'Catch-up with Acme' }));
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.ignored, 2);
+  assert.equal(db.contacts.length + db.clients.length + db.deals.length + db.updates.length, 0);
+  const none = await syncBookings({ ...env, BOOKING_MARKER: '' }, NOW, { force: true });
+  assert.equal(none.created, 0);
+});
+
+await test('bookings: a Notion failure is retried next run, and the third failure in a row emails hello@ once', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).includes('api.notion.com') ? new Response('{"message":"down"}', { status: 502 }) : realFetch(url, init));
+  for (let i = 0; i < 4; i++) assert.equal((await syncBookings(env, NOW, { force: true })).failed, 1);
+  globalThis.fetch = realFetch;
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].toAddress, 'hello@phaseseventeen.com');
+  assert.equal(sent[0].fromAddress, 'hello@phaseseventeen.com');
+  assert.equal(sent[0].subject, 'Booking sync failed for sam@widgets.io');
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.created, 1);
   assert.equal(db.deals.length, 1);
 });
 

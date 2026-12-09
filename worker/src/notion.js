@@ -148,3 +148,99 @@ export async function logLead(env, lead, today) {
   const deal = await createPage(env, env.NOTION_DEALS_DS, dealProps);
   return { isNew: true, clientId, contactId: contact.id, dealId: deal.id };
 }
+
+// ---- Call bookings (section 11) ----
+
+// Every deal linked to a client, newest first.
+async function clientDeals(env, clientId) {
+  const r = await notion(env, `data_sources/${env.NOTION_DEALS_DS}/query`, 'POST', {
+    filter: { property: 'Client', relation: { contains: clientId } },
+    page_size: 100,
+  });
+  return r.results || [];
+}
+
+const stageOf = (deal) => deal?.properties?.Stage?.select?.name || '';
+const LATER_STAGES = new Set(['Discovery', 'Proposal sent', 'Negotiation']);
+
+// Log a new booking. Returns the ids the sync keeps, so a later reschedule or
+// cancellation can find the same Update and Deal.
+//   booking: { email, name, company, role, answers, when, whenText, date }
+export async function logBooking(env, booking, today) {
+  const email = booking.email.trim().toLowerCase();
+  const lead = { email, name: booking.name || '', company: booking.company || '', role: booking.role || '' };
+  const existing = await findContact(env, email);
+  let contactId, clientId;
+  if (existing) {
+    contactId = existing.id;
+    clientId = existing.properties?.Client?.relation?.[0]?.id || null;
+    if (!clientId) {
+      clientId = await findOrCreateClient(env, companyFor(lead), email);
+      await updatePage(env, contactId, { Client: rel(clientId) });
+    }
+    const oldNotes = plain(existing.properties?.Notes);
+    const line = `Call booked for ${booking.whenText}, ${today}`;
+    await updatePage(env, contactId, { Notes: text(oldNotes ? `${oldNotes}\n${line}` : line) });
+  } else {
+    clientId = await findOrCreateClient(env, companyFor(lead), email);
+    const contact = await createPage(env, env.NOTION_CONTACTS_DS, {
+      Name: title(lead.name || email),
+      Email: { email },
+      Role: text(lead.role),
+      Notes: text(`Call booked for ${booking.whenText}, ${today}`),
+      Client: rel(clientId),
+    });
+    contactId = contact.id;
+  }
+
+  const deals = await clientDeals(env, clientId);
+  const lead_ = deals.find((d) => stageOf(d) === 'Lead');
+  const later = deals.find((d) => LATER_STAGES.has(stageOf(d)));
+  let dealId, dealAction;
+  if (lead_) {
+    // Scorecard first, then a booking: same deal, moved on. Source stays as the first touch.
+    await updatePage(env, lead_.id, { Stage: { select: { name: 'Discovery' } }, 'Follow-up due': { date: null } });
+    dealId = lead_.id; dealAction = 'moved to Discovery';
+  } else if (later) {
+    dealId = later.id; dealAction = 'none (deal already at Discovery or later)';
+  } else {
+    const company = companyFor(lead);
+    const deal = await createPage(env, env.NOTION_DEALS_DS, {
+      Deal: title(`${company}: call booked`),
+      Stage: { select: { name: 'Discovery' } },
+      Offer: { select: { name: 'AI Implementation Diagnostic' } },
+      Source: { select: { name: 'Call booking' } },
+      Client: rel(clientId),
+    });
+    dealId = deal.id; dealAction = 'created';
+  }
+
+  const update = await addUpdate(env, {
+    clientId, contactId, type: 'Meeting', date: booking.date,
+    heading: `Call booked for ${booking.whenText}`,
+    summary: booking.answers || 'No answers given on the booking form.',
+  });
+  return { contactId, clientId, dealId, updateId: update.id, dealAction };
+}
+
+export async function logReschedule(env, state, booking) {
+  const page = await notion(env, `pages/${state.updateId}`, 'GET');
+  const old = plain(page.properties?.Summary);
+  await updatePage(env, state.updateId, {
+    Update: title(`Call booked for ${booking.whenText}`),
+    Date: { date: { start: booking.date } },
+    Summary: text(`${old}\nRescheduled to ${booking.whenText}`),
+  });
+}
+
+export async function logCancellation(env, state, today) {
+  await addUpdate(env, {
+    clientId: state.clientId, contactId: state.contactId, type: 'Meeting', date: today,
+    heading: 'Call cancelled',
+    summary: `The call booked for ${state.whenText} was cancelled.`,
+  });
+  if (state.dealId) {
+    // The deal stays at Discovery; the morning drafting task picks it up next working day.
+    await updatePage(env, state.dealId, { 'Follow-up due': { date: { start: addWorkingDays(today, 1) } } });
+  }
+}
