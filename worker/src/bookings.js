@@ -8,6 +8,8 @@ const BK_PREFIX = 'bks:'; // per-event state: { version, start, whenText, email,
 const BK_ACTIVE = 'bks:active'; // uids of logged bookings whose call is still ahead, for spotting cancellations
 const BK_SEEDED = 'bks:seeded';
 const BK_FAILS = 'bksfail:';
+const BK_EMAIL = 'bksemail:'; // email -> uid of that person's latest logged booking
+const REBOOK_WINDOW = 14 * 86400000; // a new booking this soon after a cancellation counts as a reschedule
 const BK_TTL = 120 * 86400;
 
 // Is the cron run inside 07:00-21:00 London time? (Cron runs in UTC, so it is scheduled
@@ -165,16 +167,33 @@ export async function syncBookings(env, now = new Date(), { force = false } = {}
     try {
       if (!state) {
         if (isCancelledEvent(ev)) { out.ignored++; continue; }
-        const ids = await logBooking(env, b, today);
-        await kv.put(key, JSON.stringify({ version: b.version, start: b.start, whenText: b.whenText, email: b.email, ...ids }), { expirationTtl: BK_TTL });
+        // Bookers can't move a booking in Zoho: they cancel and book again, or just book again.
+        // So a new booking from someone whose last booking is still ahead, or was cancelled
+        // in the last two weeks, is a reschedule of that booking, not a new one.
+        const prevUid = await kv.get(BK_EMAIL + b.email);
+        const prev = prevUid && prevUid !== b.uid ? await readJson(kv, BK_PREFIX + prevUid) : null;
+        const isRebook = prev && !prev.seeded && !prev.superseded && prev.updateId &&
+          ((!prev.cancelled && prev.start > now.getTime()) || (prev.cancelled && now.getTime() - (prev.cancelledAt || 0) < REBOOK_WINDOW));
+        if (isRebook) {
+          await logReschedule(env, prev, b, { afterCancel: !!prev.cancelled });
+          const { contactId, clientId, dealId, updateId } = prev;
+          await kv.put(key, JSON.stringify({ version: b.version, start: b.start, whenText: b.whenText, email: b.email, contactId, clientId, dealId, updateId, rescheduledFrom: prevUid }), { expirationTtl: BK_TTL });
+          await kv.put(BK_PREFIX + prevUid, JSON.stringify({ ...prev, superseded: true }), { expirationTtl: BK_TTL });
+          delete active[prevUid];
+          out.rescheduled++;
+        } else {
+          const ids = await logBooking(env, b, today);
+          await kv.put(key, JSON.stringify({ version: b.version, start: b.start, whenText: b.whenText, email: b.email, ...ids }), { expirationTtl: BK_TTL });
+          out.created++;
+        }
+        await kv.put(BK_EMAIL + b.email, b.uid, { expirationTtl: BK_TTL });
         if (b.start > now.getTime()) active[b.uid] = b.start;
-        out.created++;
       } else if (state.seeded) {
         await kv.put(key, JSON.stringify({ ...state, version: b.version }), { expirationTtl: BK_TTL });
         out.skipped++;
       } else if (isCancelledEvent(ev)) {
         if (!state.cancelled) await logCancellation(env, state, today);
-        await kv.put(key, JSON.stringify({ ...state, version: b.version, cancelled: true }), { expirationTtl: BK_TTL });
+        await kv.put(key, JSON.stringify({ ...state, version: b.version, cancelled: true, cancelledAt: now.getTime() }), { expirationTtl: BK_TTL });
         delete active[b.uid];
         out.cancelled++;
       } else if (b.start !== state.start) {
@@ -200,10 +219,10 @@ export async function syncBookings(env, now = new Date(), { force = false } = {}
       if (seen.has(uid)) continue;
       if (start <= now.getTime()) { delete active[uid]; continue; }
       const state = await readJson(kv, BK_PREFIX + uid);
-      if (!state || state.cancelled) { delete active[uid]; continue; }
+      if (!state || state.cancelled || state.superseded) { delete active[uid]; continue; }
       try {
         await logCancellation(env, state, today);
-        await kv.put(BK_PREFIX + uid, JSON.stringify({ ...state, cancelled: true }), { expirationTtl: BK_TTL });
+        await kv.put(BK_PREFIX + uid, JSON.stringify({ ...state, cancelled: true, cancelledAt: now.getTime() }), { expirationTtl: BK_TTL });
         delete active[uid];
         out.cancelled++;
         await kv.delete(BK_FAILS + uid);

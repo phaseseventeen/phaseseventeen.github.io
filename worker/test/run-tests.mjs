@@ -414,7 +414,7 @@ await test('bookings: a client already at Discovery or later gets an Update only
   assert.equal(db.deals.length, 1);
   assert.equal(upd('Call booked for').length, 2);
   db.deals[0].properties.Stage = { select: { name: 'Lost' } };
-  calendarEvents.push(ev('b3', 'a@acme.co.uk', '20261214T100000Z', { description: 'Company: Acme' }));
+  calendarEvents.push(ev('b3', 'c@acme.co.uk', '20261214T100000Z', { description: 'Company: Acme' }));
   await syncBookings(env, NOW, { force: true });
   assert.equal(db.deals.length, 2);
   assert.equal(db.deals[1].properties.Stage.select.name, 'Discovery');
@@ -461,6 +461,52 @@ await test('bookings test 4: a rescheduled booking updates the date only', async
   assert.equal(txt(u.Update), 'Call booked for Tue 15 Dec 2026, 10:00');
   assert.match(txt(u.Summary), /\nRescheduled to Tue 15 Dec 2026, 10:00$/);
   assert.equal(db.deals[0].properties['Follow-up due'], undefined);
+});
+
+await test('bookings test 4, Zoho style: cancel and book again in the same run is one reschedule, with no cancellation logged', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  calendarEvents = [ev('b2', 'sam@widgets.io', '20261214T093000Z')];
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.rescheduled, 1);
+  assert.equal(r.cancelled, 0);
+  assert.equal(r.created, 0);
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.updates.length, 1);
+  assert.equal(txt(db.updates[0].properties.Update), 'Call booked for Mon 14 Dec 2026, 09:30');
+  assert.match(txt(db.updates[0].properties.Summary), /Rescheduled to Mon 14 Dec 2026, 09:30$/);
+  // The new booking is now the one tracked: cancelling it logs a cancellation.
+  calendarEvents = [];
+  assert.equal((await syncBookings(env, NOW, { force: true })).cancelled, 1);
+});
+
+await test('bookings test 4, booking again without cancelling: one reschedule, and the old slot vanishing later logs nothing', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261216T100000Z'));
+  await syncBookings(env, NOW, { force: true });
+  calendarEvents.push(ev('b2', 'sam@widgets.io', '20261210T114000Z'));
+  assert.equal((await syncBookings(env, NOW, { force: true })).rescheduled, 1);
+  calendarEvents = calendarEvents.filter((e) => e.uid !== 'b1');
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.cancelled, 0);
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.updates.length, 1);
+});
+
+await test('bookings test 4, cancel in one run and book again in a later one: reschedule, and Follow-up due is cleared again', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  calendarEvents = [];
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(db.deals[0].properties['Follow-up due'].date.start, '2026-12-10');
+  calendarEvents = [ev('b2', 'sam@widgets.io', '20261214T093000Z')];
+  const r = await syncBookings(env, new Date(NOW.getTime() + 3600000), { force: true });
+  assert.equal(r.rescheduled, 1);
+  assert.equal(db.deals.length, 1);
+  assert.equal(db.deals[0].properties['Follow-up due'].date, null);
+  assert.equal(upd('Call cancelled').length, 1);
 });
 
 await test('bookings test 5: a cancelled booking (gone from the calendar) logs an Update and sets Follow-up due to the next working day', async () => {

@@ -239,7 +239,7 @@ export async function logBooking(env, booking, today) {
   return { contactId, clientId, dealId, updateId: update.id, dealAction };
 }
 
-export async function logReschedule(env, state, booking) {
+export async function logReschedule(env, state, booking, { afterCancel = false } = {}) {
   const page = await notion(env, `pages/${state.updateId}`, 'GET');
   const old = plain(page.properties?.Summary);
   await updatePage(env, state.updateId, {
@@ -247,6 +247,8 @@ export async function logReschedule(env, state, booking) {
     Date: { date: { start: booking.date } },
     Summary: text(`${old}\nRescheduled to ${booking.whenText}`),
   });
+  // Rebooked after a cancellation: the call is back on, so no follow-up is due.
+  if (afterCancel && state.dealId) await updatePage(env, state.dealId, { 'Follow-up due': { date: null } });
 }
 
 export async function logCancellation(env, state, today) {

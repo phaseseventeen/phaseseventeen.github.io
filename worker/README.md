@@ -89,7 +89,7 @@ On its first run, the sync only notes the bookings already in the calendar and l
 
 Every booking also adds an Update (Type Meeting, "Call booked for [date, time]", the form answers in Summary).
 
-- **Rescheduled:** the same Update gets the new date and title, and "Rescheduled to [date, time]" is added to its Summary.
+- **Rescheduled:** bookers can't move a booking in Zoho, so they cancel and book again, or simply book again. A new booking from someone whose last booking is still ahead, or was cancelled in the last 14 days, counts as a reschedule. So does Charles moving the event himself. Either way the same Update gets the new date and title, "Rescheduled to [date, time]" is added to its Summary, and no deal or Update is created. If the earlier slot vanishes later, nothing is logged. A cancellation followed by a rebooking also clears the Follow-up due that the cancellation set.
 - **Cancelled** (the event disappears or is marked cancelled): an Update "Call cancelled", the deal stays at Discovery, and Follow-up due is set to the next working day.
 - **No duplicates:** each event's uid and version (etag) are kept in KV under `bks:`. An event already seen at the same version is skipped. Emails are matched in lower case with spaces trimmed.
 - **Failures:** an event is only marked processed after Notion confirms the write, so it's retried on the next run. After three failed runs in a row, hello@ gets one email: "Booking sync failed for [email]".
@@ -102,7 +102,7 @@ Every booking also adds an Update (Type Meeting, "Call booked for [date, time]",
 npm test
 ```
 
-This runs 32 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, one open deal per client, personal email addresses, the email's links and advice, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, the booking rules (new booking, scorecard lead booking, repeat runs, reschedules, cancellations, ordinary events, retries and the alert email), and the one-off Zoho setup.
+This runs 37 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, one open deal per client, personal email addresses, the email's links and advice, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, the booking rules (new booking, scorecard lead booking, repeat runs, reschedules, cancellations, ordinary events, retries and the alert email), and the one-off Zoho setup.
 
 **Live, before switching the form on for everyone:**
 
