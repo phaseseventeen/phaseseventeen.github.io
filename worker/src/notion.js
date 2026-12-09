@@ -43,8 +43,12 @@ export function findContact(env, email) {
 }
 
 async function findOrCreateClient(env, name, email) {
-  const found = await queryOne(env, env.NOTION_CLIENTS_DS, { property: 'Client', title: { equals: name } });
-  if (found) return found.id;
+  // A "(personal email)" client is one person, found through their contact, never by name:
+  // two different people called Sam on Gmail must not share a client.
+  if (!name.endsWith(' (personal email)')) {
+    const found = await queryOne(env, env.NOTION_CLIENTS_DS, { property: 'Client', title: { equals: name } });
+    if (found) return found.id;
+  }
   const props = { Client: title(name), Status: { select: { name: 'Prospect' } } };
   const site = domainUrl(email);
   if (site) props.Website = { url: site };

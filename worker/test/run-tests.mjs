@@ -378,6 +378,16 @@ await test('bookings: a personal address with no company gets "[First name] (per
   assert.equal(txt(db.deals[0].properties.Deal), 'Sam (personal email): call booked');
 });
 
+await test('bookings: two different people with the same first name on Gmail get separate clients and deals', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'test.one@gmail.com', '20261211T143000Z', { description: '' }));
+  calendarEvents.push(ev('b2', 'test.two@gmail.com', '20261212T143000Z', { description: '' }));
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(db.clients.length, 2);
+  assert.equal(db.deals.length, 2);
+  assert.ok(db.clients.every((c) => txt(c.properties.Client) === 'Sam (personal email)'));
+});
+
 await test('bookings test 2: a scorecard lead at Lead books: same deal moves to Discovery, keeps Source Scorecard, loses Follow-up due', async () => {
   await seeded();
   await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 12, band: 'Pockets of value', area: 'Value' });
