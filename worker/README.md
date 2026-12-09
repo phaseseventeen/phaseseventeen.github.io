@@ -54,7 +54,7 @@ The data source IDs are already in `wrangler.toml`.
 `ZOHO_REFRESH_TOKEN` and `ZOHO_ACCOUNT_ID` secrets still work and take priority if set, so the manual curl route remains an option.
 To redo the setup, delete the `zoho:refresh_token` key from the KV namespace.
 
-The sender is hello@phaseseventeen.com. The Zoho Mail API's `fromAddress` takes an email address only, not a display name, so the name recipients see ("Charles Nas-Omogiafo, Phase17") is the display name set for hello@ in Zoho Mail: Settings → Mail → Send Mail As → edit hello@ → Display name. Before going live, send one test and check that the message headers show **SPF pass** and **DKIM pass**.
+The auto-reply is sent from Charles's own address, `SENDER_ADDRESS` (cnasomogiafo@phaseseventeen.com), an alias on the hello@ mailbox, so the same OAuth token and account id work. `FROM_ADDRESS` (hello@) is only used to find the Zoho account. Reply-To is left unset, so replies go to cnasomogiafo@. Keep the subject "Your AI Value Gap score: [score]/24": a Zoho Mail filter labels scorecard replies by it. The Zoho Mail API's `fromAddress` takes an email address only, not a display name, so the name recipients see ("Charles Nas-Omogiafo, Phase17") is the display name set for that address in Zoho Mail: Settings → Mail → Send Mail As → edit cnasomogiafo@ → Display name. If Zoho rejects the send, check the alias is enabled there. Before going live, send one test and check that the message headers show **SPF pass** and **DKIM pass**.
 
 ### 3. Turnstile
 

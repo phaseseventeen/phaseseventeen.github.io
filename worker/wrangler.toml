@@ -16,6 +16,8 @@ id = "1c03537b23c647dd9ef25aebbcf5ec23"
 [vars]
 ALLOWED_ORIGIN = "https://phaseseventeen.com"
 FROM_ADDRESS = "hello@phaseseventeen.com"
+# The auto-reply is an introduction, so it goes from Charles's own address (an alias on the hello@ mailbox).
+SENDER_ADDRESS = "cnasomogiafo@phaseseventeen.com"
 SITE_URL = "https://phaseseventeen.com"
 SHORTLIST_URL = "https://phaseseventeen.com/assets/resources/Phase17-Three-Workflow-Shortlist.pdf"
 BOOKING_URL = "https://phaseseventeen.com/book"
