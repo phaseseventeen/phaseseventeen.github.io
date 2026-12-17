@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 import { syncBookings, inBookingHours, parseIcsTime, whenTextFor } from '../src/bookings.js';
-import { addWorkingDays, bandFor, scoreAnswers } from '../src/util.js';
+import { addWorkingDays, bandFor, scoreAnswers, escapeHtml } from '../src/util.js';
 import { AREA_ADVICE } from '../src/email.js';
 import { readFileSync } from 'node:fs';
 
@@ -134,6 +134,18 @@ async function test(name, fn) {
   await fn(); passed++; console.log('ok -', name);
 }
 
+await test('scoring twelve answers gives the new band and weakest area', async () => {
+  // Your time 6, Winning work 4, Repeat work 2, Know-how 5 = 17
+  let r = scoreAnswers([2, 2, 2, 2, 1, 1, 1, 1, 0, 2, 2, 1]);
+  assert.deepEqual([r.score, r.band, r.area], [17, 'Ready to grow', 'Repeat work']);
+  r = scoreAnswers([0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1]);
+  assert.deepEqual([r.score, r.band, r.area], [9, 'It waits on you in places', 'Your time']);
+  r = scoreAnswers([1, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0]);
+  assert.deepEqual([r.score, r.band, r.area], [6, 'Everything runs through you', 'Winning work']);
+  r = scoreAnswers([2, 2, 1, 2, 2, 1, 2, 2, 1, 2, 2, 1]);
+  assert.deepEqual([r.score, r.band, r.area], [20, 'Ready to grow', 'None']);
+});
+
 await test('working days skip weekends and bank holidays', async () => {
   assert.equal(addWorkingDays('2026-12-08', 2), '2026-12-10');
   assert.equal(addWorkingDays('2026-12-11', 2), '2026-12-15');
@@ -141,12 +153,12 @@ await test('working days skip weekends and bank holidays', async () => {
 });
 
 for (const [score, band, phrase] of [
-  [5, 'Tools without a plan', 'paying for AI faster than anyone owns the result'],
-  [12, 'Pockets of value', 'Some people are getting real results'],
-  [20, 'Implementation is working', 'ahead of most UK firms'],
+  [5, 'Everything runs through you', 'grows only as fast as your diary allows'],
+  [12, 'It waits on you in places', 'Parts of the business run without you'],
+  [20, 'Ready to grow', 'ahead of most owner-led businesses'],
 ]) {
   await test(`new lead, band "${band}": contact, client, deal and the right reply`, async () => {
-    const res = await post({ ...base, email: 'Jo.Smith@Acme.co.uk', name: 'jo smith', company: 'Acme Ltd', role: 'COO', score, band, area: 'Workflows' });
+    const res = await post({ ...base, email: 'Jo.Smith@Acme.co.uk', name: 'jo smith', company: 'Acme Ltd', role: 'COO', score, band, area: 'Winning work' });
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
     assert.equal(db.contacts.length, 1);
@@ -154,7 +166,7 @@ for (const [score, band, phrase] of [
     assert.equal(c.Email.email, 'jo.smith@acme.co.uk');
     assert.equal(txt(c.Name), 'jo smith');
     assert.equal(txt(c.Role), 'COO');
-    assert.match(txt(c.Notes), new RegExp(`^Scorecard ${score}/24, ${band}, weakest: Workflows, \\d{4}-\\d{2}-\\d{2}$`));
+    assert.match(txt(c.Notes), new RegExp(`^Scorecard ${score}/24, ${band}, weakest: Winning work, \\d{4}-\\d{2}-\\d{2}$`));
     assert.equal(db.clients.length, 1);
     assert.equal(txt(db.clients[0].properties.Client), 'Acme Ltd');
     assert.equal(c.Client.relation[0].id, db.clients[0].id);
@@ -172,18 +184,18 @@ for (const [score, band, phrase] of [
     assert.ok(sent[0].content.includes('mailto:cnasomogiafo@phaseseventeen.com'));
     assert.ok(!sent[0].content.includes('hello@'));
     assert.equal(sent[0].toAddress, 'jo.smith@acme.co.uk');
-    assert.equal(sent[0].subject, `Your AI Value Gap score: ${score}/24`);
+    assert.equal(sent[0].subject, `Your Owner Bottleneck score: ${score}/24`);
     assert.ok(sent[0].content.includes('Hi Jo,'));
     assert.ok(sent[0].content.includes(phrase));
-    assert.ok(sent[0].content.includes('<b>Workflows</b>'));
+    assert.ok(sent[0].content.includes('<b>Winning work</b>'));
     assert.ok(sent[0].content.includes(env.SHORTLIST_URL));
     assert.ok(sent[0].content.includes(env.BOOKING_URL));
   });
 }
 
 await test('known email: no duplicate contact or deal, an Update on the client instead', async () => {
-  await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
-  const res = await post({ ...base, email: 'JO@acme.co.uk', company: 'Acme', score: 14, band: 'Pockets of value', area: 'Adoption' });
+  await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 5, band: 'Everything runs through you', area: 'Know-how' });
+  const res = await post({ ...base, email: 'JO@acme.co.uk', company: 'Acme', score: 14, band: 'It waits on you in places', area: 'Repeat work' });
   assert.equal(res.status, 200);
   assert.equal(db.contacts.length, 1);
   assert.equal(db.clients.length, 1);
@@ -196,36 +208,36 @@ await test('known email: no duplicate contact or deal, an Update on the client i
 });
 
 await test('second scorecard from the same company: new contact and an Update, no second deal', async () => {
-  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
-  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 14, band: 'Pockets of value', area: 'Value' }, { ip: '2.2.2.2' });
+  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Everything runs through you', area: 'Know-how' });
+  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 14, band: 'It waits on you in places', area: 'Know-how' }, { ip: '2.2.2.2' });
   assert.equal(db.clients.length, 1);
   assert.equal(db.contacts.length, 2);
   assert.equal(db.contacts[1].properties.Client.relation[0].id, db.clients[0].id);
   assert.equal(db.deals.length, 1);
   assert.equal(db.updates.length, 1);
-  assert.equal(txt(db.updates[0].properties.Update), 'Another scorecard from b@acme.co.uk: 14/24, Pockets of value');
+  assert.equal(txt(db.updates[0].properties.Update), 'Another scorecard from b@acme.co.uk: 14/24, It waits on you in places');
   assert.equal(db.updates[0].properties.Client.relation[0].id, db.clients[0].id);
   assert.equal(sent.length, 2);
 });
 
 await test('a closed deal does not block a new one', async () => {
-  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
+  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Everything runs through you', area: 'Know-how' });
   db.deals[0].properties.Stage = { select: { name: 'Lost' } };
-  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '2.2.2.2' });
+  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 5, band: 'Everything runs through you', area: 'Know-how' }, { ip: '2.2.2.2' });
   assert.equal(db.deals.length, 2);
   assert.equal(db.updates.length, 0);
 });
 
 await test('an open Discovery deal also counts as open', async () => {
-  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
+  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 5, band: 'Everything runs through you', area: 'Know-how' });
   db.deals[0].properties.Stage = { select: { name: 'Discovery' } };
-  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '2.2.2.2' });
+  await post({ ...base, email: 'b@acme.co.uk', company: 'Acme', score: 5, band: 'Everything runs through you', area: 'Know-how' }, { ip: '2.2.2.2' });
   assert.equal(db.deals.length, 1);
   assert.equal(db.updates.length, 1);
 });
 
 await test('personal email with no company: client is "[first name] (personal email)", with no website', async () => {
-  await post({ ...base, email: 'sam.jones@gmail.com', name: 'sam jones', score: 5, band: 'Tools without a plan', area: 'Value' });
+  await post({ ...base, email: 'sam.jones@gmail.com', name: 'sam jones', score: 5, band: 'Everything runs through you', area: 'Know-how' });
   assert.equal(txt(db.clients[0].properties.Client), 'Sam (personal email)');
   assert.equal(db.clients[0].properties.Website, undefined);
   assert.equal(txt(db.deals[0].properties.Deal), 'Sam (personal email): inbound');
@@ -235,54 +247,54 @@ await test('personal email with no company: client is "[first name] (personal em
     ['z@yahoo.fr', '', 'z@yahoo.fr (personal email)'],
     ['w@btinternet.com', 'Wil', 'Wil (personal email)'],
   ]) {
-    await post({ ...base, email, name, score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: email });
+    await post({ ...base, email, name, score: 5, band: 'Everything runs through you', area: 'Know-how' }, { ip: email });
     assert.ok(db.clients.some((c) => txt(c.properties.Client) === want), want);
   }
-  await post({ ...base, email: 'v@gmail.com', company: 'Vale Ltd', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '9.9.9.1' });
+  await post({ ...base, email: 'v@gmail.com', company: 'Vale Ltd', score: 5, band: 'Everything runs through you', area: 'Know-how' }, { ip: '9.9.9.1' });
   assert.ok(db.clients.some((c) => txt(c.properties.Client) === 'Vale Ltd'));
-  await post({ ...base, email: 'u@umber.co.uk', score: 5, band: 'Tools without a plan', area: 'Value' }, { ip: '9.9.9.2' });
+  await post({ ...base, email: 'u@umber.co.uk', score: 5, band: 'Everything runs through you', area: 'Know-how' }, { ip: '9.9.9.2' });
   assert.ok(db.clients.some((c) => txt(c.properties.Client) === 'umber.co.uk'));
 });
 
 await test('email: link text, and the weakest-area advice matches the scorecard page word for word', async () => {
   const page = readFileSync(new URL('../../scorecard/index.html', import.meta.url), 'utf8');
-  for (const [area, advice] of Object.entries(AREA_ADVICE)) assert.ok(page.includes(`'${advice}'`), `page advice for ${area}`);
-  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 12, band: 'Pockets of value', area: 'Adoption' });
+  for (const [area, advice] of Object.entries(AREA_ADVICE)) assert.ok(page.includes(`"${advice}"`), `page advice for ${area}`);
+  await post({ ...base, email: 'a@acme.co.uk', company: 'Acme', score: 12, band: 'It waits on you in places', area: 'Repeat work' });
   const html = sent[0].content;
   assert.ok(html.includes(`>score your own workflows online</a>`));
   assert.ok(html.includes(`>download the PDF (blank worksheet with a worked example at the back)</a>`));
   assert.ok(!html.includes(`>${env.SHORTLIST_URL}<`));
   assert.ok(!html.includes(`>${env.SITE_URL}/resources`));
-  assert.ok(html.includes(AREA_ADVICE.Adoption));
+  assert.ok(html.includes(escapeHtml(AREA_ADVICE['Repeat work'])));
   await post({ ...base, email: 'b@best.co.uk', answers: new Array(12).fill(2) }, { ip: '2.2.2.2' });
-  assert.ok(sent[1].content.includes(AREA_ADVICE.None));
+  assert.ok(sent[1].content.includes(escapeHtml(AREA_ADVICE.None)));
 });
 
 await test('another origin is rejected and creates nothing', async () => {
-  const res = await post({ ...base, email: 'x@evil.com', score: 5, band: 'Tools without a plan', area: 'Value' }, { origin: 'https://evil.example' });
+  const res = await post({ ...base, email: 'x@evil.com', score: 5, band: 'Everything runs through you', area: 'Know-how' }, { origin: 'https://evil.example' });
   assert.equal(res.status, 403);
   assert.equal(db.contacts.length + db.deals.length + sent.length, 0);
 });
 
 await test('filled honeypot creates nothing', async () => {
-  const res = await post({ ...base, website: 'http://spam', email: 'bot@spam.com', score: 5, band: 'Tools without a plan', area: 'Value' });
+  const res = await post({ ...base, website: 'http://spam', email: 'bot@spam.com', score: 5, band: 'Everything runs through you', area: 'Know-how' });
   assert.equal(res.status, 200);
   assert.equal(db.contacts.length + db.deals.length + sent.length, 0);
 });
 
 await test('failed Turnstile creates nothing', async () => {
-  const res = await post({ ...base, turnstileToken: 'bad', email: 'a@b.com', score: 5, band: 'Tools without a plan', area: 'Value' });
+  const res = await post({ ...base, turnstileToken: 'bad', email: 'a@b.com', score: 5, band: 'Everything runs through you', area: 'Know-how' });
   assert.equal(res.status, 400);
   assert.equal(db.contacts.length, 0);
 });
 
 await test('validation: bad email, out-of-range score, band that does not match the score, long strings', async () => {
   const bad = [
-    { email: 'not-an-email', score: 5, band: 'Tools without a plan', area: 'Value' },
-    { email: 'a@b.com', score: 25, band: 'Implementation is working', area: 'Value' },
-    { email: 'a@b.com', score: 5, band: 'Pockets of value', area: 'Value' },
-    { email: 'a@b.com', score: 5, band: 'Tools without a plan', area: 'Culture' },
-    { email: 'a@b.com', score: 5, band: 'Tools without a plan', area: 'Value', company: 'x'.repeat(501) },
+    { email: 'not-an-email', score: 5, band: 'Everything runs through you', area: 'Know-how' },
+    { email: 'a@b.com', score: 25, band: 'Ready to grow', area: 'Know-how' },
+    { email: 'a@b.com', score: 5, band: 'It waits on you in places', area: 'Know-how' },
+    { email: 'a@b.com', score: 5, band: 'Everything runs through you', area: 'Culture' },
+    { email: 'a@b.com', score: 5, band: 'Everything runs through you', area: 'Know-how', company: 'x'.repeat(501) },
   ];
   for (const [i, b] of bad.entries()) {
     const res = await post({ ...base, ...b }, { ip: `9.9.9.${i}` });
@@ -293,17 +305,17 @@ await test('validation: bad email, out-of-range score, band that does not match 
 
 await test('rate limit: the sixth submission from one IP in an hour is refused', async () => {
   for (let i = 0; i < 5; i++) {
-    const r = await post({ ...base, email: `p${i}@acme.co.uk`, score: 5, band: 'Tools without a plan', area: 'Value' });
+    const r = await post({ ...base, email: `p${i}@acme.co.uk`, score: 5, band: 'Everything runs through you', area: 'Know-how' });
     assert.equal(r.status, 200);
   }
-  const r = await post({ ...base, email: 'p6@acme.co.uk', score: 5, band: 'Tools without a plan', area: 'Value' });
+  const r = await post({ ...base, email: 'p6@acme.co.uk', score: 5, band: 'Everything runs through you', area: 'Know-how' });
   assert.equal(r.status, 429);
   assert.equal(db.contacts.length, 5);
 });
 
 await test('email failure still returns success and logs "Auto-reply failed" in Notion', async () => {
   mailFails = true;
-  const res = await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 5, band: 'Tools without a plan', area: 'Value' });
+  const res = await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 5, band: 'Everything runs through you', area: 'Know-how' });
   assert.equal(res.status, 200);
   assert.equal(db.deals.length, 1);
   assert.equal(db.updates.length, 1);
@@ -390,7 +402,7 @@ await test('bookings: two different people with the same first name on Gmail get
 
 await test('bookings test 2: a scorecard lead at Lead books: same deal moves to Discovery, keeps Source Scorecard, loses Follow-up due', async () => {
   await seeded();
-  await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 12, band: 'Pockets of value', area: 'Value' });
+  await post({ ...base, email: 'jo@acme.co.uk', company: 'Acme', score: 12, band: 'It waits on you in places', area: 'Know-how' });
   assert.ok(db.deals[0].properties['Follow-up due'].date.start);
   calendarEvents.push(ev('b2', 'JO@acme.co.uk', '20261211T143000Z', { description: 'Company: Something Else' }));
   await syncBookings(env, NOW, { force: true });
@@ -595,7 +607,7 @@ await test('booking calendar "default" resolves to the default calendar and is c
 
 await test('a real-length Turnstile token (over 500 characters) is accepted', async () => {
   reset();
-  const res = await post({ ...base, turnstileToken: 'good' + 'x'.repeat(1200), email: 'long@acme.co.uk', score: 3, band: 'Tools without a plan', area: 'Ownership' }, { ip: '9.9.9.9' });
+  const res = await post({ ...base, turnstileToken: 'good' + 'x'.repeat(1200), email: 'long@acme.co.uk', score: 3, band: 'Everything runs through you', area: 'Your time' }, { ip: '9.9.9.9' });
   assert.equal(res.status, 200);
   assert.equal(db.contacts.length, 1);
 });
@@ -603,7 +615,7 @@ await test('a real-length Turnstile token (over 500 characters) is accepted', as
 await test('scorecard: incomplete or missing answers are refused and create nothing', async () => {
   reset();
   for (const [i, answers] of [[undefined], [[2, 2, 2]], [new Array(11).fill(1)], [[...new Array(11).fill(1), 3]], [[...new Array(11).fill(1), null]]].entries()) {
-    const body = { ...base, email: 'part@acme.co.uk', score: 0, band: 'Tools without a plan', area: 'Ownership', answers: answers[0] };
+    const body = { ...base, email: 'part@acme.co.uk', score: 0, band: 'Everything runs through you', area: 'Your time', answers: answers[0] };
     const res = await post(body, { ip: `7.7.7.${i}` });
     assert.equal(res.status, 400);
     assert.equal((await res.json()).error, 'Answer all twelve questions first.');
@@ -614,12 +626,12 @@ await test('scorecard: incomplete or missing answers are refused and create noth
 
 await test('scorecard: score, band and area come from the answers, not from what the browser claims', async () => {
   reset();
-  const answers = [2, 2, 2, 2, 2, 1, 1, 0, 0, 2, 2, 2]; // 6, 5, 1, 6 = 18; weakest Adoption
-  const res = await post({ ...base, email: 'liar@acme.co.uk', company: 'Acme', score: 0, band: 'Tools without a plan', area: 'Ownership', answers }, { ip: '6.6.6.6' });
+  const answers = [2, 2, 2, 2, 2, 1, 1, 0, 0, 2, 2, 2]; // 6, 5, 1, 6 = 18; weakest Repeat work
+  const res = await post({ ...base, email: 'liar@acme.co.uk', company: 'Acme', score: 0, band: 'Everything runs through you', area: 'Your time', answers }, { ip: '6.6.6.6' });
   assert.equal(res.status, 200);
-  assert.match(txt(db.contacts[0].properties.Notes), /^Scorecard 18\/24, Implementation is working, weakest: Adoption, /);
-  assert.equal(sent[0].subject, 'Your AI Value Gap score: 18/24');
-  assert.ok(sent[0].content.includes('<b>Adoption</b>'));
+  assert.match(txt(db.contacts[0].properties.Notes), /^Scorecard 18\/24, Ready to grow, weakest: Repeat work, /);
+  assert.equal(sent[0].subject, 'Your Owner Bottleneck score: 18/24');
+  assert.ok(sent[0].content.includes('<b>Repeat work</b>'));
   assert.ok(sent[0].content.includes('https://phaseseventeen.com/resources/three-workflow-shortlist/'));
   assert.ok(sent[0].content.includes('blank worksheet with a worked example at the back'));
 });
