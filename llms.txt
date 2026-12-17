@@ -1,0 +1,25 @@
+# Phase17
+
+> Phase17 is a UK AI consultancy for owner-led businesses. It builds AI tools around how the business actually runs, so the business can grow without adding headcount and the work that sits with the owner can run without them.
+
+## Who it's for
+
+We usually work with owner-led businesses turning over £1m to £10m: big enough that the owner can't do it all, small enough that nobody owns change full time.
+
+## How we work
+
+- AI Implementation Diagnostic: 2 weeks. When you're not sure where to start. Know which three workflows AI should change, what each would let you do, what it is worth and who owns it. Fixed price, from £3,500.
+- Build: 2–8 weeks. When you already know the job you want fixed. Fixed price, agreed before we start.
+- Ongoing support: We keep what we built running as the business changes, and set the same systems up in your other teams, sites or the businesses you buy. Monthly, agreed after the build.
+
+## Links
+
+- [Homepage](https://phaseseventeen.com/)
+- [Resources](https://phaseseventeen.com/resources/)
+- [Scorecard](https://phaseseventeen.com/scorecard/)
+- [Sample Diagnostic: owner-led business](https://phaseseventeen.com/resources/sample-diagnostic-small/)
+- [Sample Diagnostic: larger firm](https://phaseseventeen.com/resources/sample-diagnostic/)
+
+## Contact
+
+hello@phaseseventeen.com
