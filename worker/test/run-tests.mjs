@@ -596,7 +596,7 @@ await test('booking confirmation: a new booking sends one email, with the brief\
   assert.ok(c.includes('Hi Sam,'));
   assert.ok(c.includes("Thanks for booking a call for Wednesday 13 January at 10:20 (UK time). It's 20 minutes, and there's no pitch."));
   assert.ok(c.includes("To get the most from it, bring one job in your business that still waits on you, or takes your team longer than it should. We'll work out whether it's worth fixing and what the next step would be."));
-  assert.ok(c.includes('If the time stops working, use the link in your invite confirmation to move it. No problem at all.'));
+  assert.ok(c.includes('If the time stops working, cancel from your invite confirmation and pick a new time. No problem at all.'));
   assert.ok(c.includes('>Charles</p>'));
   assert.ok(c.includes('Charles Nas-Omogiafo') && c.includes('Company no. 17488592') && c.includes('mailto:cnasomogiafo@phaseseventeen.com'));
   assert.ok(!c.includes('You can join here'), 'no meeting link, no join line');
