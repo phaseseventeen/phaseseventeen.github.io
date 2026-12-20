@@ -1,8 +1,9 @@
 // Call bookings from the Zoho Calendar booking page into the Notion CRM (brief section 11).
 // Runs on the cron trigger every 15 minutes, 07:00-21:00 UK time.
 import { londonDate } from './util.js';
-import { logBooking, logReschedule, logCancellation } from './notion.js';
+import { logBooking, logReschedule, logCancellation, addUpdate } from './notion.js';
 import { listBookingEvents, getBookingEvent, sendMail } from './zoho.js';
+import { bookingEmail } from './email.js';
 
 const BK_PREFIX = 'bks:'; // per-event state: { version, start, whenText, email, contactId, clientId, dealId, updateId }
 const BK_ACTIVE = 'bks:active'; // uids of logged bookings whose call is still ahead, for spotting cancellations
@@ -11,6 +12,9 @@ const BK_FAILS = 'bksfail:';
 const BK_EMAIL = 'bksemail:'; // email -> uid of that person's latest logged booking
 const REBOOK_WINDOW = 14 * 86400000; // a new booking this soon after a cancellation counts as a reschedule
 const BK_TTL = 120 * 86400;
+const CONFIRM = 'confirm:'; // confirm:<eventId> is set once the booking confirmation email has gone
+const CONFIRM_FAILS = 'confirmfail:';
+const CONFIRM_MAX_FAILS = 3;
 
 // Is the cron run inside 07:00-21:00 London time? (Cron runs in UTC, so it is scheduled
 // 06:00-21:59 UTC and this trims it to UK hours in both GMT and BST.)
@@ -62,6 +66,20 @@ export function isBookingEvent(ev, env) {
   return false;
 }
 
+// The meeting link, if the event has one. Zoho's API docs don't list a conferencing field,
+// so look in the likely places, then for a known meeting host in the location or description.
+const MEETING_HOST = /^https:\/\/([a-z0-9-]+\.)*(zoho\.(eu|com)|zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com)\//i;
+export function meetingLinkFrom(ev) {
+  const c = ev.conference_data || ev.conferenceData || ev.conference || {};
+  const direct = [
+    typeof c === 'object' ? (c.meetingInfo?.meetingLink || c.meetinginfo?.meetinglink || c.meetingLink || c.meetinglink || c.joinUrl || c.url) : '',
+    ev.meetingLink, ev.meetinglink, ev.meeting_link, ev.conferenceUrl, ev.joinUrl,
+  ].map((x) => String(x || '').trim()).find((x) => /^https:\/\/\S+$/.test(x));
+  if (direct) return direct;
+  const text = `${ev.location || ''}\n${String(ev.description || '').replace(/<[^>]+>/g, ' ')}`;
+  return (text.match(/https:\/\/[^\s"'<>]+/g) || []).find((u) => MEETING_HOST.test(u) && !/\/zc\/viewevent/i.test(u)) || null;
+}
+
 // Treat a booking as cancelled if Zoho marks it so, as well as when it disappears.
 function isCancelledEvent(ev) {
   const s = String(ev.status || ev.eventstatus || '').toLowerCase();
@@ -97,6 +115,7 @@ export function bookingFromEvent(ev, env) {
     uid: ev.uid,
     version: String(ev.etag || ev.lastmodifiedtime || ''),
     link: /^https:\/\//.test(String(ev.viewEventURL || '')) ? ev.viewEventURL : null,
+    meetingLink: meetingLinkFrom(ev),
     email: person.email,
     name: person.name || descName || field(/^\s*name\s*$/i) || (titleName.includes('@') ? '' : titleName),
     company: field(/company|organi[sz]ation|business/i),
@@ -129,6 +148,57 @@ async function noteFailure(env, uid, email, err) {
   }
 }
 
+// The booking confirmation (brief, Dec 2026): one email per new booking, after the Notion
+// write. confirm:<uid> in KV is checked before sending and set right after a send, so a
+// rerun never sends twice. A failure is retried on the next run; after three failed runs
+// an Update asks Charles to send it by hand, and the sync stops trying.
+// Returns the state's new confirm value: 'sent', 'pending', 'manual' or 'expired'.
+async function sendConfirmation(env, uid, b, state, now) {
+  const kv = env.LEADS_KV;
+  if (await kv.get(CONFIRM + uid)) return 'sent';
+  if (b.start <= now.getTime()) return 'expired'; // the call has started: too late to confirm
+  let n = Number((await kv.get(CONFIRM_FAILS + uid)) || 0);
+  if (n < CONFIRM_MAX_FAILS) {
+    try {
+      await sendMail(env, { to: b.email, ...bookingEmail(env, b) });
+      n = -1;
+    } catch (err) {
+      console.error('booking confirmation', uid, err.message);
+      n += 1;
+      await kv.put(CONFIRM_FAILS + uid, String(n), { expirationTtl: 7 * 86400 });
+      if (n < CONFIRM_MAX_FAILS) return 'pending';
+    }
+  }
+  if (n >= CONFIRM_MAX_FAILS) {
+    // Three failed runs: hand it to Charles. If this Notion write fails too, the next run
+    // retries only the Update, never the email.
+    await addUpdate(env, {
+      clientId: state.clientId, contactId: state.contactId, date: londonDate(now),
+      heading: 'Booking confirmation failed, send manually',
+      summary: `The confirmation for the call on ${b.whenText} (UK time) did not send to ${b.email} after ${CONFIRM_MAX_FAILS} tries.`,
+    });
+    return 'manual';
+  }
+  await kv.put(CONFIRM + uid, new Date().toISOString(), { expirationTtl: BK_TTL });
+  await kv.delete(CONFIRM_FAILS + uid);
+  try {
+    await addUpdate(env, {
+      clientId: state.clientId, contactId: state.contactId, date: londonDate(now),
+      heading: 'Booking confirmation sent',
+      summary: `Confirmation for the call on ${b.whenText} (UK time) sent to ${b.email}.`,
+    });
+  } catch (err) { console.error('notion update', err.message); }
+  return 'sent';
+}
+
+// Try (or retry) the confirmation for a booking whose state says it is still owed,
+// and keep the outcome in the state.
+async function settleConfirmation(env, key, uid, b, state, now) {
+  const confirm = await sendConfirmation(env, uid, b, state, now);
+  if (confirm !== 'pending') await env.LEADS_KV.put(key, JSON.stringify({ ...state, confirm }), { expirationTtl: BK_TTL });
+  return confirm;
+}
+
 export async function syncBookings(env, now = new Date(), { force = false } = {}) {
   if (!env.ZOHO_BOOKING_CALENDAR_UID) return { skipped: 'no calendar' };
   if (!force && !inBookingHours(now)) return { skipped: 'outside hours' };
@@ -138,7 +208,8 @@ export async function syncBookings(env, now = new Date(), { force = false } = {}
   const firstRun = !(await kv.get(BK_SEEDED));
   const active = (await readJson(kv, BK_ACTIVE)) || {};
   const seen = new Set();
-  const out = { firstRun, created: 0, rescheduled: 0, cancelled: 0, skipped: 0, failed: 0, ignored: 0 };
+  const out = { firstRun, created: 0, rescheduled: 0, cancelled: 0, skipped: 0, failed: 0, ignored: 0, confirmed: 0, confirmFailed: 0 };
+  const tally = (c) => { if (c === 'sent') out.confirmed++; else if (c === 'pending' || c === 'manual') out.confirmFailed++; };
 
   for (const ev of events) {
     if (!ev || !ev.uid) continue;
@@ -147,7 +218,15 @@ export async function syncBookings(env, now = new Date(), { force = false } = {}
     const key = BK_PREFIX + ev.uid;
     const state = await readJson(kv, key);
     const version = String(ev.etag || ev.lastmodifiedtime || '');
-    if (state && state.version === version) { out.skipped++; continue; }
+    if (state && state.version === version) {
+      out.skipped++;
+      if (state.confirm === 'pending' && !state.cancelled && !state.superseded) {
+        try {
+          tally(await settleConfirmation(env, key, ev.uid, { ...state, uid: ev.uid }, state, now));
+        } catch (err) { out.failed++; await noteFailure(env, ev.uid, state.email, err); }
+      }
+      continue;
+    }
     let b;
     try {
       b = bookingFromEvent(await getBookingEvent(env, ev), env);
@@ -183,8 +262,13 @@ export async function syncBookings(env, now = new Date(), { force = false } = {}
           out.rescheduled++;
         } else {
           const ids = await logBooking(env, b, today);
-          await kv.put(key, JSON.stringify({ version: b.version, start: b.start, whenText: b.whenText, email: b.email, ...ids }), { expirationTtl: BK_TTL });
+          // Notion first, then the confirmation. 'pending' is saved before sending, so a
+          // crash mid-send is retried next run (and confirm:<uid> stops a second send).
+          const owed = b.start > now.getTime();
+          const newState = { version: b.version, start: b.start, whenText: b.whenText, email: b.email, name: b.name, meetingLink: b.meetingLink, ...ids, confirm: owed ? 'pending' : 'none' };
+          await kv.put(key, JSON.stringify(newState), { expirationTtl: BK_TTL });
           out.created++;
+          if (owed) tally(await settleConfirmation(env, key, b.uid, b, newState, now));
         }
         await kv.put(BK_EMAIL + b.email, b.uid, { expirationTtl: BK_TTL });
         if (b.start > now.getTime()) active[b.uid] = b.start;
@@ -198,13 +282,16 @@ export async function syncBookings(env, now = new Date(), { force = false } = {}
         out.cancelled++;
       } else if (b.start !== state.start) {
         await logReschedule(env, state, b);
-        await kv.put(key, JSON.stringify({ ...state, version: b.version, start: b.start, whenText: b.whenText }), { expirationTtl: BK_TTL });
+        // A reschedule gets no confirmation, so one still owed for the old time is dropped.
+        await kv.put(key, JSON.stringify({ ...state, version: b.version, start: b.start, whenText: b.whenText, ...(state.confirm === 'pending' ? { confirm: 'dropped' } : {}) }), { expirationTtl: BK_TTL });
         if (b.start > now.getTime()) active[b.uid] = b.start; else delete active[b.uid];
         out.rescheduled++;
       } else {
         // Changed, but not the time (a note or the title): nothing to log.
-        await kv.put(key, JSON.stringify({ ...state, version: b.version }), { expirationTtl: BK_TTL });
+        const next = { ...state, version: b.version };
+        await kv.put(key, JSON.stringify(next), { expirationTtl: BK_TTL });
         out.skipped++;
+        if (state.confirm === 'pending') tally(await settleConfirmation(env, key, b.uid, b, next, now));
       }
       await kv.delete(BK_FAILS + b.uid);
     } catch (err) {
