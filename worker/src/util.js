@@ -1,7 +1,7 @@
 // Small helpers shared by the lead Worker.
 
-export const BANDS = ['Tools without a plan', 'Pockets of value', 'Implementation is working'];
-export const AREAS = ['Ownership', 'Workflows', 'Adoption', 'Value', 'None'];
+export const BANDS = ['Everything runs through you', 'It waits on you in places', 'Ready to grow'];
+export const AREAS = ['Your time', 'Winning work', 'Repeat work', 'Know-how', 'None'];
 export const MAX_LEN = 500;
 
 const EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[A-Za-z]{2,}$/;
@@ -54,7 +54,7 @@ export function validateLead(body) {
   };
 
   if (source === 'scorecard') {
-    // The score is recalculated here from all twelve answers (0 No, 1 Partly, 2 Yes).
+    // The score is recalculated here from all twelve answers (0 Not yet, 1 Partly, 2 Yes).
     // Any score, band or area the browser sends is ignored.
     const answers = body.answers;
     if (!Array.isArray(answers) || answers.length !== 12 || !answers.every((a) => a === 0 || a === 1 || a === 2)) {
