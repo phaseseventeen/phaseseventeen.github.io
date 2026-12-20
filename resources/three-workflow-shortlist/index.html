@@ -93,7 +93,7 @@ table.t td{vertical-align:middle}
 <main class="wrap">
 <section class="hero">
 <span class="eyebrow">Phase17 toolkit · Worksheet</span>
-<h1>Pick three workflows, not thirty use cases.</h1>
+<h1>Pick three jobs, not thirty ideas.</h1>
 <p>List the workflows where AI might help, score each for value and effort, and the sheet ranks them. The top three are where to start. Everything else waits.</p>
 <ul class="meta"><li><b>15 minutes</b></li><li>Best done with the people who do the work</li><li>The rows below are a worked example. Press 'Clear the examples' to start your own.</li></ul>
 <p><a class="btn ghost" href="/assets/resources/Phase17-Three-Workflow-Shortlist.pdf" download>Download PDF (blank worksheet + worked example)</a> <a href="/resources/" style="margin-left:12px;font-size:15px">All resources</a></p>
@@ -123,7 +123,7 @@ table.t td{vertical-align:middle}
   <li><b>Check the top three with the people who do the work.</b><span>If they do not recognise the problem, the value score is wrong.</span></li>
   <li><b>Say what each one would let you do.</b><span>Serve more customers with the same team, reply the same day, quote before a rival does. Time saved is only the means.</span></li>
   <li><b>Write down what each one costs today.</b><span>Hours, days, error rate or money. Without a baseline there is nothing to report later.</span></li>
-  <li><b>Give each one an owner in the business.</b><span>A named person, outside IT, who wants the result.</span></li>
+  <li><b>Give each one an owner in the business.</b><span>A named person who wants the result. Ideally not you.</span></li>
   <li><b>Park the rest in writing.</b><span>A visible not-now list stops the same ideas coming back every month.</span></li>
  </ol>
 </div>
@@ -135,8 +135,8 @@ table.t td{vertical-align:middle}
 <footer><div class="wrap"><span>© 2026 Phase17 Ltd</span><span>phaseseventeen.com · hello@phaseseventeen.com</span></div></footer>
 <script>
 (function(){
-  var KEY='p17-shortlist-rows';
-  var EX=[['Support ticket triage and first response',4,2],['Customer onboarding packs',5,3],['Sales proposal and RFP drafting',4,3],['Monthly management reporting',3,2],['Contract review, first pass',4,4],['Meeting notes and actions',2,1]];
+  var KEY='p17-shortlist-rows-v2';
+  var EX=[['Client updates and "where are we?" emails',5,2],['Enquiry to quote and welcome pack',4,2],['Chasing documents, approvals and payment',4,3],['Proposals from an approved library of answers',4,5],['Monthly numbers for the owner',3,2],['Meeting notes and actions',2,1]];
   var rows=EX.map(function(r){return r.slice();});
   try{var s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))rows=s;}catch(e){}
   var tb=document.getElementById('rows'),rank=document.getElementById('rank'),plot=document.getElementById('plot'),note=document.getElementById('note2');
