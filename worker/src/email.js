@@ -54,7 +54,7 @@ export function bookingEmail(env, booking) {
 ${p(name ? `Hi ${escapeHtml(name)},` : 'Hi,')}
 ${p(`Thanks for booking a call for ${day} at ${time} (UK time). It's 20 minutes, and there's no pitch.`)}
 ${p('To get the most from it, bring one job in your business that still waits on you, or takes your team longer than it should. We\'ll work out whether it\'s worth fixing and what the next step would be.')}
-${link ? p(`You can join here: <a href="${escapeHtml(link)}" style="color:#1F4D3F;">${escapeHtml(link)}</a>`) + '\n' : ''}${p('If the time stops working, use the link in your invite confirmation to move it. No problem at all.')}
+${link ? p(`You can join here: <a href="${escapeHtml(link)}" style="color:#1F4D3F;">${escapeHtml(link)}</a>`) + '\n' : ''}${p('If the time stops working, cancel from your invite confirmation and pick a new time. No problem at all.')}
 ${p('Charles')}
 ${SIGNATURE}
 </div>`;
