@@ -1,7 +1,12 @@
 name = "phase17-lead"
 main = "src/index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-12-08"
 workers_dev = true
+preview_urls = false
+
+# Keep Worker logs on. Without this, every deploy switches them off.
+[observability]
+enabled = true
 
 # Hourly sync of new Zoho Calendar appointment bookings into Notion.
 [triggers]
