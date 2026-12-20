@@ -2,8 +2,8 @@
 
 One small Cloudflare Worker (free plan). It runs everything the static site can't do itself:
 
-- **`POST /lead`**: the scorecard's optional "Email me my result" form posts here. The Worker checks the request, logs the lead in the Notion CRM, then sends the instant reply from hello@phaseseventeen.com through the Zoho Mail API.
-- **Cron, every 15 minutes, 07:00–21:00 UK time**: reads Zoho Calendar booking-page events and logs new bookings, reschedules and cancellations in Notion (`src/bookings.js`). Bookings get no auto-reply.
+- **`POST /lead`**: the scorecard's optional "Email me my result" form posts here. The Worker checks the request, logs the lead in the Notion CRM, then sends the instant reply from cnasomogiafo@phaseseventeen.com through the Zoho Mail API.
+- **Cron, every 15 minutes, 07:00–21:00 UK time**: reads Zoho Calendar booking-page events and logs new bookings, reschedules and cancellations in Notion (`src/bookings.js`), then sends each new booking a short confirmation email (`bookingEmail` in `src/email.js`). This is the Worker's second automatic email, after the scorecard reply. Zoho's own booking confirmation can't be edited, so this one carries the call's framing.
 
 Nothing here costs money. The Workers free plan allows 100,000 requests a day. Turnstile and KV are also free.
 
@@ -92,6 +92,11 @@ Every booking also adds an Update (Type Meeting, "Call booked for [date, time]",
 - **Rescheduled:** bookers can't move a booking in Zoho, so they cancel and book again, or simply book again. A new booking from someone whose last booking is still ahead, or was cancelled in the last 14 days, counts as a reschedule. So does Charles moving the event himself. Either way the same Update gets the new date and title, "Rescheduled to [date, time]" is added to its Summary, and no deal or Update is created. If the earlier slot vanishes later, nothing is logged. A cancellation followed by a rebooking also clears the Follow-up due that the cancellation set.
 - **Cancelled** (the event disappears or is marked cancelled): an Update "Call cancelled", the deal stays at Discovery, and Follow-up due is set to the next working day.
 - **No duplicates:** each event's uid and version (etag) are kept in KV under `bks:`. An event already seen at the same version is skipped. Emails are matched in lower case with spaces trimmed.
+- **Confirmation email:** after the Notion write for a **new** booking (a new Contact or Deal, a Lead moved to Discovery, or an Update on an existing deal), the booker gets one email from cnasomogiafo@ (`SENDER_ADDRESS`, no Reply-To, so replies reach Charles). Subject "Your call with Charles on [Tuesday 13 January], [10:20]"; the body gives the date and time in UK time, "(UK time)", asks them to bring one job that still waits on them, adds "You can join here: [link]" only if the event has a meeting link, and ends with Charles's signature (no price, no scorecard promotion). A booker with no name gets "Hi,". An Update "Booking confirmation sent" goes on the client.
+  - **Nothing is sent** for reschedules (including Zoho-style cancel-and-rebook), cancellations, a booking already cancelled when first seen, a call that has already started, bookings noted on the first run, or any event that isn't from the booking page.
+  - **Once only:** `confirm:<eventId>` is stored in KV straight after a successful send and checked before every send, so a rerun, a changed note on the event, or a lost `bks:` record never sends a second email. The booking's `bks:` record also keeps `confirm` (`pending`, `sent`, `manual`, `expired`, `dropped` or `none`).
+  - **Failures:** a failed send leaves `confirm: pending` and is retried on the next run (failures counted in `confirmfail:<eventId>`). After three failed runs, an Update "Booking confirmation failed, send manually" goes on the client and the Worker stops trying. A retry still owed when the call is moved, or once the call has started, is dropped.
+  - **Meeting link:** Zoho's API docs don't name a conferencing field, so `meetingLinkFrom` looks in likely fields, then for an https link to Zoho, Zoom, Google Meet or Teams in the location or description. Check the first live confirmation: if a link should be there and isn't, read the event's details from the API and add the field.
 - **Failures:** an event is only marked processed after Notion confirms the write, so it's retried on the next run. After three failed runs in a row, hello@ gets one email: "Booking sync failed for [email]".
 
 ## Testing
@@ -102,7 +107,7 @@ Every booking also adds an Update (Type Meeting, "Call booked for [date, time]",
 npm test
 ```
 
-This runs 38 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, one open deal per client, personal email addresses, the email's links and advice, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, the new bands and weakest areas, the booking rules (new booking, scorecard lead booking, repeat runs, reschedules, cancellations, ordinary events, retries and the alert email), and the one-off Zoho setup.
+This runs 46 tests against mocked Notion, Zoho and Turnstile. They cover all three bands, duplicates, one open deal per client, personal email addresses, the email's links and advice, another origin, the honeypot, a failed Turnstile check, validation, the rate limit, a failed email, incomplete scorecards, scoring from the answers, the new bands and weakest areas, the booking rules (new booking, scorecard lead booking, repeat runs, reschedules, cancellations, ordinary events, retries and the alert email), the booking confirmation email (one per new booking, never two, none for reschedules or cancellations, retries then "send manually", "Hi," with no name, UK time in winter and summer, the meeting link), and the one-off Zoho setup.
 
 **Live, before switching the form on for everyone:**
 
@@ -113,6 +118,7 @@ This runs 38 tests against mocked Notion, Zoho and Turnstile. They cover all thr
    ```
 3. **Failed-email test:** set a wrong `ZOHO_ACCOUNT_ID` secret (it overrides the looked-up one), submit once, check that the "Auto-reply failed, send manually" Update appears, then delete that secret.
 4. **Booking tests:** the seven tests in section 11 of the brief: a new booking, a scorecard lead booking, a repeat run, a reschedule, a cancellation and an ordinary event, then mark the test deals Lost with the reason "Test submission".
+5. **Booking confirmation:** book a test call through the booking page with a personal email. Within 15 minutes, check that one confirmation arrives from cnasomogiafo@ with the right date, time and signature, and that Notion shows "Booking confirmation sent". Cancel the test booking, check that no second email arrives, then mark the test deal Lost with the reason "Test submission".
 
 Watch the logs while testing with `npx wrangler tail`.
 

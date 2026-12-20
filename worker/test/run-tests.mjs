@@ -334,6 +334,8 @@ const ev = (uid, email, start, extra = {}) => ({
   attendees: [{ dName: '', email }, { dName: 'Phase Seventeen', email: 'hello@phaseseventeen.com' }],
 });
 async function seeded() { calendarEvents = []; await syncBookings(env, NOW, { force: true }); }
+// Updates about the booking itself, leaving out the confirmation-email Updates (tested on their own).
+const bookingUpdates = () => db.updates.filter((u) => !txt(u.properties.Update).startsWith('Booking confirmation'));
 const upd = (t) => db.updates.filter((u) => txt(u.properties.Update).startsWith(t));
 
 await test('bookings: times are shown in UK time, and the schedule keeps to 07:00-21:00 UK', async () => {
@@ -350,7 +352,7 @@ await test('bookings: times are shown in UK time, and the schedule keeps to 07:0
   assert.equal(r.skipped, 'outside hours');
 });
 
-await test('bookings test 1: a new person books: one Contact, one Client, one Deal at Discovery from Call booking, no follow-up, no email', async () => {
+await test('bookings test 1: a new person books: one Contact, one Client, one Deal at Discovery from Call booking, no follow-up, one confirmation', async () => {
   calendarEvents = [ev('old', 'old@acme.co.uk', '20261210T100000Z')];
   let r = await syncBookings(env, NOW, { force: true });
   assert.equal(r.firstRun, true);
@@ -377,7 +379,8 @@ await test('bookings test 1: a new person books: one Contact, one Client, one De
   assert.equal(u[0].properties.Date.date.start, '2026-12-11T14:30:00.000Z');
   assert.match(txt(u[0].properties.Summary), /Invoicing/);
   assert.doesNotMatch(txt(u[0].properties.Summary), /Booked by/);
-  assert.equal(sent.length, 0);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].toAddress, 'sam@widgets.io');
 });
 
 await test('bookings: a personal address with no company gets "[First name] (personal email)"', async () => {
@@ -436,7 +439,7 @@ await test('bookings test 3: the same booking seen on the next run creates nothi
   await seeded();
   calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
   await syncBookings(env, NOW, { force: true });
-  const counts = () => [db.contacts.length, db.clients.length, db.deals.length, db.updates.length].join();
+  const counts = () => [db.contacts.length, db.clients.length, db.deals.length, bookingUpdates().length].join();
   const before = counts();
   const r = await syncBookings(env, new Date(NOW.getTime() + 900000), { force: true });
   assert.equal(r.created, 0);
@@ -451,7 +454,7 @@ await test('bookings: if the KV record is lost, the event link on the Update sti
   await env.LEADS_KV.delete('bks:b1');
   await syncBookings(env, NOW, { force: true });
   assert.equal(db.deals.length, 1);
-  assert.equal(db.updates.length, 1);
+  assert.equal(bookingUpdates().length, 1);
   assert.equal(db.updates[0].properties.Link.url, 'https://calendar.zoho.eu/zc/viewevent/x_EIDb1');
   calendarEvents = [];
   const r = await syncBookings(env, NOW, { force: true });
@@ -467,7 +470,7 @@ await test('bookings test 4: a rescheduled booking updates the date only', async
   const r = await syncBookings(env, NOW, { force: true });
   assert.equal(r.rescheduled, 1);
   assert.equal(db.deals.length, 1);
-  assert.equal(db.updates.length, 1);
+  assert.equal(bookingUpdates().length, 1);
   const u = db.updates[0].properties;
   assert.equal(u.Date.date.start, '2026-12-15T10:00:00.000Z');
   assert.equal(txt(u.Update), 'Call booked for Tue 15 Dec 2026, 10:00');
@@ -485,7 +488,7 @@ await test('bookings test 4, Zoho style: cancel and book again in the same run i
   assert.equal(r.cancelled, 0);
   assert.equal(r.created, 0);
   assert.equal(db.deals.length, 1);
-  assert.equal(db.updates.length, 1);
+  assert.equal(bookingUpdates().length, 1);
   assert.equal(txt(db.updates[0].properties.Update), 'Call booked for Mon 14 Dec 2026, 09:30');
   assert.match(txt(db.updates[0].properties.Summary), /Rescheduled to Mon 14 Dec 2026, 09:30$/);
   // The new booking is now the one tracked: cancelling it logs a cancellation.
@@ -503,7 +506,7 @@ await test('bookings test 4, booking again without cancelling: one reschedule, a
   const r = await syncBookings(env, NOW, { force: true });
   assert.equal(r.cancelled, 0);
   assert.equal(db.deals.length, 1);
-  assert.equal(db.updates.length, 1);
+  assert.equal(bookingUpdates().length, 1);
 });
 
 await test('bookings test 4, cancel in one run and book again in a later one: reschedule, and Follow-up due is cleared again', async () => {
@@ -552,7 +555,7 @@ await test('bookings test 6: an ordinary calendar event never reaches Notion', a
   calendarEvents.push(ev('x2', 'client@acme.co.uk', '20261211T160000Z', { title: 'Catch-up with Acme - Phase17 Diagnosis Call', etype: 'EVENT' }));
   const r = await syncBookings(env, NOW, { force: true });
   assert.equal(r.ignored, 2);
-  assert.equal(db.contacts.length + db.clients.length + db.deals.length + db.updates.length, 0);
+  assert.equal(db.contacts.length + db.clients.length + db.deals.length + bookingUpdates().length, 0);
   const none = await syncBookings({ ...env, BOOKING_MARKER: '' }, NOW, { force: true });
   assert.equal(none.created, 0);
 });
@@ -571,6 +574,163 @@ await test('bookings: a Notion failure is retried next run, and the third failur
   const r = await syncBookings(env, NOW, { force: true });
   assert.equal(r.created, 1);
   assert.equal(db.deals.length, 1);
+});
+
+// ---- Booking confirmation email (brief, Dec 2026) ----
+const confirmUpd = (t) => db.updates.filter((u) => txt(u.properties.Update) === t);
+
+await test('booking confirmation: a new booking sends one email, with the brief\'s copy, UK time and the signature', async () => {
+  await seeded();
+  // 10:20 UK on Wed 13 Jan 2027 (GMT), well ahead of NOW.
+  calendarEvents.push(ev('b1', 'Sam@Widgets.io', '20270113T102000Z'));
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.created, 1);
+  assert.equal(r.confirmed, 1);
+  assert.equal(sent.length, 1);
+  const m = sent[0];
+  assert.equal(m.toAddress, 'sam@widgets.io');
+  assert.equal(m.fromAddress, 'cnasomogiafo@phaseseventeen.com');
+  assert.equal(m.replyTo, undefined);
+  assert.equal(m.subject, 'Your call with Charles on Wednesday 13 January, 10:20');
+  const c = m.content;
+  assert.ok(c.includes('Hi Sam,'));
+  assert.ok(c.includes("Thanks for booking a call for Wednesday 13 January at 10:20 (UK time). It's 20 minutes, and there's no pitch."));
+  assert.ok(c.includes("To get the most from it, bring one job in your business that still waits on you, or takes your team longer than it should. We'll work out whether it's worth fixing and what the next step would be."));
+  assert.ok(c.includes('If the time stops working, use the link in your invite confirmation to move it. No problem at all.'));
+  assert.ok(c.includes('>Charles</p>'));
+  assert.ok(c.includes('Charles Nas-Omogiafo') && c.includes('Company no. 17488592') && c.includes('mailto:cnasomogiafo@phaseseventeen.com'));
+  assert.ok(!c.includes('You can join here'), 'no meeting link, no join line');
+  assert.ok(!/£|price|scorecard/i.test(c.replace(/<[^>]+>/g, '')), 'no price and no scorecard promotion');
+  // Notion first, then the email, then the "sent" Update on the client.
+  const u = confirmUpd('Booking confirmation sent');
+  assert.equal(u.length, 1);
+  assert.equal(u[0].properties.Client.relation[0].id, db.clients[0].id);
+  assert.equal(u[0].properties.People.relation[0].id, db.contacts[0].id);
+  assert.ok(db.updates.indexOf(upd('Call booked for')[0]) < db.updates.indexOf(u[0]));
+  assert.ok(env.LEADS_KV._m.has('confirm:b1'));
+});
+
+await test('booking confirmation: UK time is right in summer, and a meeting link adds the join line', async () => {
+  await seeded();
+  const NOW_SUMMER = new Date('2026-07-01T10:00:00Z');
+  const e = ev('b1', 'pat@acme.co.uk', '20260714T091500Z', { description: 'Join: https://meeting.zoho.eu/meeting/join?key=123' });
+  calendarEvents.push(e);
+  await syncBookings(env, NOW_SUMMER, { force: true });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].subject, 'Your call with Charles on Tuesday 14 July, 10:15');
+  assert.ok(sent[0].content.includes('Thanks for booking a call for Tuesday 14 July at 10:15 (UK time).'));
+  assert.ok(sent[0].content.includes('You can join here: <a href="https://meeting.zoho.eu/meeting/join?key=123"'));
+  // A conference field on the event is used too, and a non-https or unknown-host link is not.
+  const { meetingLinkFrom } = await import('../src/bookings.js');
+  assert.equal(meetingLinkFrom({ conference_data: { meetingInfo: { meetingLink: 'https://meet.zoho.eu/abc' } } }), 'https://meet.zoho.eu/abc');
+  assert.equal(meetingLinkFrom({ description: 'See http://zoom.us/j/1 or https://evil.example/x' }), null);
+  assert.equal(meetingLinkFrom({ description: 'https://calendar.zoho.eu/zc/viewevent/x' }), null);
+});
+
+await test('booking confirmation: the same event processed twice sends one email, even if its KV record is lost', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  await syncBookings(env, new Date(NOW.getTime() + 900000), { force: true });
+  calendarEvents[0] = ev('b1', 'sam@widgets.io', '20261211T143000Z', { etag: '2' }); // a note changed, not the time
+  await syncBookings(env, new Date(NOW.getTime() + 1800000), { force: true });
+  await env.LEADS_KV.delete('bks:b1');
+  await syncBookings(env, new Date(NOW.getTime() + 2700000), { force: true });
+  assert.equal(sent.length, 1);
+  assert.equal(confirmUpd('Booking confirmation sent').length, 1);
+});
+
+await test('booking confirmation: reschedules, cancellations, past events, seeded bookings and other events send none', async () => {
+  calendarEvents = [ev('old', 'old@acme.co.uk', '20261210T100000Z')];
+  await syncBookings(env, NOW, { force: true }); // first run: seeded, no email
+  calendarEvents[0] = ev('old', 'old@acme.co.uk', '20261211T100000Z', { etag: '2' });
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(sent.length, 0);
+
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(sent.length, 1);
+  // Charles moves it: no second email.
+  calendarEvents[1] = ev('b1', 'sam@widgets.io', '20261215T100000Z', { etag: '2' });
+  assert.equal((await syncBookings(env, NOW, { force: true })).rescheduled, 1);
+  // Zoho-style: cancel and book again. A reschedule, so no email.
+  calendarEvents[1] = ev('b2', 'sam@widgets.io', '20261216T100000Z');
+  assert.equal((await syncBookings(env, NOW, { force: true })).rescheduled, 1);
+  // Cancelled outright: no email.
+  calendarEvents = calendarEvents.filter((e) => e.uid !== 'b2');
+  assert.equal((await syncBookings(env, NOW, { force: true })).cancelled, 1);
+  // A booking that is already cancelled when first seen, one whose call has already started,
+  // and an ordinary event: no email.
+  calendarEvents.push({ ...ev('b3', 'kim@acme.co.uk', '20261212T100000Z'), status: 'cancelled' });
+  calendarEvents.push(ev('b4', 'lee@acme.co.uk', '20261209T103000Z'));
+  calendarEvents.push(ev('x1', 'friend@example.com', '20261212T100000Z', { title: 'School run', etype: '' }));
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(sent.length, 1);
+  assert.equal(confirmUpd('Booking confirmation sent').length, 1);
+});
+
+await test('booking confirmation: a send failure retries next run, and after three failed runs logs "send manually" and stops', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  mailFails = true;
+  let r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.created, 1);
+  assert.equal(r.confirmFailed, 1);
+  assert.equal(db.deals.length, 1, 'Notion is written even though the email failed');
+  assert.equal(confirmUpd('Booking confirmation failed, send manually').length, 0);
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(confirmUpd('Booking confirmation failed, send manually').length, 0);
+  await syncBookings(env, NOW, { force: true });
+  const manual = confirmUpd('Booking confirmation failed, send manually');
+  assert.equal(manual.length, 1);
+  assert.equal(manual[0].properties.Client.relation[0].id, db.clients[0].id);
+  assert.match(txt(manual[0].properties.Summary), /sam@widgets\.io/);
+  // Mail works again, but Charles has been told to send it by hand: nothing more goes out.
+  mailFails = false;
+  await syncBookings(env, NOW, { force: true });
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(sent.length, 0);
+  assert.equal(confirmUpd('Booking confirmation failed, send manually').length, 1);
+  assert.equal(confirmUpd('Booking confirmation sent').length, 0);
+  assert.equal(bookingUpdates().filter((u) => !txt(u.properties.Update).startsWith('Call booked')).length, 0);
+});
+
+await test('booking confirmation: one failed run, then a send on the next, and only one email', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  mailFails = true;
+  await syncBookings(env, NOW, { force: true });
+  mailFails = false;
+  const r = await syncBookings(env, NOW, { force: true });
+  assert.equal(r.confirmed, 1);
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(sent.length, 1);
+  assert.equal(confirmUpd('Booking confirmation sent').length, 1);
+  assert.equal(confirmUpd('Booking confirmation failed, send manually').length, 0);
+  assert.equal(env.LEADS_KV._m.has('confirmfail:b1'), false);
+});
+
+await test('booking confirmation: a retry still owed when the call is moved is dropped, not sent', async () => {
+  await seeded();
+  calendarEvents.push(ev('b1', 'sam@widgets.io', '20261211T143000Z'));
+  mailFails = true;
+  await syncBookings(env, NOW, { force: true });
+  mailFails = false;
+  calendarEvents[0] = ev('b1', 'sam@widgets.io', '20261215T100000Z', { etag: '2' });
+  await syncBookings(env, NOW, { force: true });
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(sent.length, 0);
+});
+
+await test('booking confirmation: a booker with no name gets "Hi,"', async () => {
+  await seeded();
+  const e = ev('b1', 'anon@widgets.io', '20261211T143000Z', { title: 'anon@widgets.io - Phase17 Diagnosis Call', description: '' });
+  e.description = 'Booked by\nanon@widgets.io';
+  calendarEvents.push(e);
+  await syncBookings(env, NOW, { force: true });
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].content.includes('>Hi,</p>'));
+  assert.ok(!/Hi [A-Za-z]/.test(sent[0].content));
 });
 
 await test('Zoho setup: grant code becomes a stored refresh token, account id is found, then nothing more is revealed', async () => {

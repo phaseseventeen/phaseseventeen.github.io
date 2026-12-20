@@ -33,6 +33,34 @@ const SIGNATURE = `<table cellpadding="0" cellspacing="0" border="0" style="font
   <tr><td style="padding:10px 0 0 0;font-size:10px;line-height:1.4;color:#8A928C;">PHASE17 LTD &middot; Registered in England &amp; Wales &middot; Company no. 17488592 &middot; Registered office: 128 City Road, London, EC1V 2NX</td></tr>
 </table>`;
 
+// "Tuesday 13 January" and "10:20", in UK time.
+export function ukDayAndTime(start) {
+  const f = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(start));
+  const g = (t) => f.find((x) => x.type === t)?.value || '';
+  return { day: `${g('weekday')} ${g('day')} ${g('month')}`, time: `${g('hour')}:${g('minute')}` };
+}
+
+// The confirmation sent after a new call booking (brief: booking confirmation email, Dec 2026).
+// Copy is word for word from the brief. No price.
+//   booking: { name, email, start, meetingLink }
+export function bookingEmail(env, booking) {
+  const name = firstName(booking.name, booking.email);
+  const { day, time } = ukDayAndTime(booking.start);
+  const p = (s) => `<p style="margin:0 0 14px 0;">${s}</p>`;
+  const link = /^https:\/\//.test(String(booking.meetingLink || '')) ? booking.meetingLink : '';
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#15201A;max-width:600px;">
+${p(name ? `Hi ${escapeHtml(name)},` : 'Hi,')}
+${p(`Thanks for booking a call for ${day} at ${time} (UK time). It's 20 minutes, and there's no pitch.`)}
+${p('To get the most from it, bring one job in your business that still waits on you, or takes your team longer than it should. We\'ll work out whether it\'s worth fixing and what the next step would be.')}
+${link ? p(`You can join here: <a href="${escapeHtml(link)}" style="color:#1F4D3F;">${escapeHtml(link)}</a>`) + '\n' : ''}${p('If the time stops working, use the link in your invite confirmation to move it. No problem at all.')}
+${p('Charles')}
+${SIGNATURE}
+</div>`;
+  return { subject: `Your call with Charles on ${day}, ${time}`, html };
+}
+
 export function scorecardEmail(env, lead) {
   const name = firstName(lead.name, lead.email);
   const p = (s) => `<p style="margin:0 0 14px 0;">${s}</p>`;
